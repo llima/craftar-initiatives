@@ -1,6 +1,6 @@
 // Priority file replacement (Spec 66, section 8).
 // Replaces priority.md only when it has not changed since shown.
-import { lstatSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs'
+import { lstatSync, readFileSync, openSync, writeSync, closeSync, renameSync, unlinkSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join, dirname, basename } from 'node:path'
 import { parse, MAX_BYTES } from './grammar'
@@ -140,12 +140,27 @@ export function replacePriority(
   const tmpPath = join(initDir, `.priority.md.${clock.hex6()}.tmp`)
 
   let tmpCreated = false
+  let fd: number | null = null
   try {
-    writeFileSync(tmpPath, content, { flag: 'wx' })
+    fd = openSync(tmpPath, 'wx')
     tmpCreated = true
+    try {
+      writeSync(fd, content)
+    } finally {
+      closeSync(fd)
+      fd = null
+    }
     renameSync(tmpPath, priorityPath)
     return { ok: true }
   } catch (err: unknown) {
+    // Close fd if still open
+    if (fd !== null) {
+      try {
+        closeSync(fd)
+      } catch {
+        // Ignore
+      }
+    }
     // On error, unlink temp if it exists
     if (tmpCreated) {
       try {

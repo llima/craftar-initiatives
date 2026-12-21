@@ -1,6 +1,6 @@
 // Backlog item creation (Spec 66, section 8).
 // Creates a backlog item in the initiative folder using exclusive create through a hard link.
-import { lstatSync, mkdirSync, writeFileSync, linkSync, unlinkSync } from 'node:fs'
+import { lstatSync, mkdirSync, openSync, writeSync, closeSync, linkSync, unlinkSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join, dirname, basename } from 'node:path'
 import { serialize } from './grammar'
@@ -206,9 +206,16 @@ export function createBacklog(
   const targetPath = join(backlogDir, `${id}.md`)
 
   let tmpCreated = false
+  let fd: number | null = null
   try {
-    writeFileSync(tmpPath, content, { flag: 'wx' })
+    fd = openSync(tmpPath, 'wx')
     tmpCreated = true
+    try {
+      writeSync(fd, content)
+    } finally {
+      closeSync(fd)
+      fd = null
+    }
 
     // 7. Hard link to target
     linkSync(tmpPath, targetPath)
@@ -221,6 +228,14 @@ export function createBacklog(
     }
     return { ok: false, message: `Not saved: ${code || 'unknown error'}.` }
   } finally {
+    // Close fd if still open (shouldn't happen but be safe)
+    if (fd !== null) {
+      try {
+        closeSync(fd)
+      } catch {
+        // Ignore
+      }
+    }
     // 8. Remove temp file if it was created
     if (tmpCreated) {
       try {

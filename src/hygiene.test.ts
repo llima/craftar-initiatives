@@ -116,7 +116,7 @@ test('write operations appear only in src/backlog.ts and src/priority.ts', () =>
   assert.deepEqual(offenders, [], 'only src/backlog.ts and src/priority.ts may contain write patterns')
 })
 
-test('writeFileSync in src/backlog.ts and src/priority.ts always uses flag wx', () => {
+test('openSync in src/backlog.ts and src/priority.ts always uses wx flag', () => {
   const writeFiles = [
     join(ROOT, 'src/backlog.ts'),
     join(ROOT, 'src/priority.ts'),
@@ -125,14 +125,17 @@ test('writeFileSync in src/backlog.ts and src/priority.ts always uses flag wx', 
   for (const f of writeFiles) {
     if (!existsSync(f)) continue
     const content = readFileSync(f, 'utf8')
-    // Find all writeFileSync( calls and check each contains flag: 'wx'
-    const calls = content.match(/writeFileSync\([^)]+\)/g) || []
+    // Find all openSync( calls and check each uses 'wx'
+    const calls = content.match(/openSync\([^)]+\)/g) || []
+    assert.ok(calls.length > 0, `${relative(ROOT, f)}: should have openSync calls`)
     for (const call of calls) {
       assert(
-        /flag:\s*['"]wx['"]/.test(call),
-        `${relative(ROOT, f)}: writeFileSync call must use flag: 'wx': ${call}`
+        /['"]wx['"]/.test(call),
+        `${relative(ROOT, f)}: openSync call must use 'wx': ${call}`
       )
     }
+    // writeFileSync should NOT be used anymore
+    assert(!content.includes('writeFileSync'), `${relative(ROOT, f)}: should not use writeFileSync`)
   }
 })
 
