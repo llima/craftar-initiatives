@@ -276,7 +276,7 @@ function setupForm(
       if (saveMsg) saveMsg.textContent = e instanceof Error ? e.message : 'Could not save.'
     } finally {
       savePending.delete(view.id)
-      saveBtn.disabled = view.writable !== true
+      saveBtn.disabled = view.writable !== true && view.writable !== 'paused'
     }
   })
 }

@@ -3,6 +3,7 @@
 
 export class El {
   id = ''
+  tagName = 'DIV'
   className = ''
   style: Record<string, string> = {}
   dataset: Record<string, string> = {}
@@ -18,6 +19,8 @@ export class El {
   maxLength = 0
   type = ''
   placeholder = ''
+  selectionStart = 0
+  selectionEnd = 0
   onclick: (() => void) | null = null
   classList = { add: () => {}, remove: () => {}, toggle: () => false, contains: () => false }
   on: Record<string, ((e: unknown) => void)[]> = {}
@@ -95,6 +98,37 @@ export class El {
       if (this.innerHTML.includes(`data-${name}="${value}"`)) {
         const el = new El()
         el.dataset[name] = value
+        return el
+      }
+    }
+    // Support for tag names and attribute selectors
+    const tagAttrMatch = selector.match(/^(\w+)\[([^=]+)(?:="([^"]*)")?\]$/)
+    if (tagAttrMatch) {
+      const [, _tag, attr, attrValue] = tagAttrMatch
+      const pattern = attrValue !== undefined
+        ? new RegExp(`<\\w+[^>]*${attr}="${attrValue}"[^>]*>`)
+        : new RegExp(`<\\w+[^>]*${attr}[^>]*>`)
+      if (pattern.test(this.innerHTML)) {
+        const el = new El()
+        if (attr.startsWith('data-')) {
+          el.dataset[attr.slice(5)] = attrValue || ''
+        }
+        return el
+      }
+    }
+    // Support for textarea and input[type="url"]
+    if (selector === 'textarea') {
+      if (this.innerHTML.includes('<textarea')) {
+        const el = new El()
+        el.tagName = 'TEXTAREA'
+        return el
+      }
+    }
+    if (selector === 'input[type="url"]') {
+      if (this.innerHTML.includes('type="url"')) {
+        const el = new El()
+        el.tagName = 'INPUT'
+        el.type = 'url'
         return el
       }
     }
