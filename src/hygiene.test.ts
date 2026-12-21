@@ -74,3 +74,17 @@ test('README first 12 lines contain trusted-worker, full rights of a Node proces
   assert.match(first12, /backlog/, 'first 12 lines should contain "backlog"')
   assert.match(first12, /priority\.md/, 'first 12 lines should contain "priority.md"')
 })
+
+test('no relative import under src/ or test-support/ ends in .js or .ts', () => {
+  const allFiles = [...files(join(ROOT, 'src')), ...files(join(ROOT, 'test-support'))]
+    .filter((f) => /\.ts$/.test(f))
+  const extensionRe = /from\s+['"](\.\.?\/[^'"]+)\.(js|ts)['"]/g
+  const offenders: string[] = []
+  for (const f of allFiles) {
+    const content = readFileSync(f, 'utf8')
+    for (const m of content.matchAll(extensionRe)) {
+      offenders.push(`${relative(ROOT, f)}: ${m[0]}`)
+    }
+  }
+  assert.deepEqual(offenders, [], 'no relative import should end in .js or .ts')
+})
