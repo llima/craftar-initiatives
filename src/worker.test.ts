@@ -1555,3 +1555,26 @@ for (const level of ['initiative', 'initiatives', 'docs'] as const) {
     })
   }
 }
+
+test('a stale priority.md: moves are not offered, the initiative is not marked, and a move is refused', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  // Half written: the last good read is shown
+  writeFileSync(join(initDir, 'priority.md'), '---\nschema: 1\nkind: prio')
+  const before = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priorityWritable: boolean; priorityStale?: boolean; initiative: { stale: boolean }; priorityText: string | null }[])[0]
+  assert.equal(view.priorityWritable, false)
+  assert.equal(view.priorityStale, true)
+  assert.equal(view.initiative.stale, false)
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing', ref: 'demands/3-report', how: 'first', shown: view.priorityText,
+  })) as WriteAnswer
+  assert.deepEqual(answer, { ok: false, message: 'Not moved: priority.md is being written.' })
+  assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), before)
+  await w.deactivate()
+})

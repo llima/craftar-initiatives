@@ -17,6 +17,8 @@ export type View = {
   matchedFront: string | null
   writable: false | 'closing' | 'newer schema' | 'unreadable' | 'paused' | true
   priorityWritable: boolean
+  /** priority.md is being written: the last good read is shown and moves wait */
+  priorityStale: boolean
   fronts: { front: Front; matched: boolean; parallel: boolean; demands: { demand: Demand; plans: Plan[] }[] }[]
   noFront: { demand: Demand; plans: Plan[] }[]
   noDemand: Plan[]
@@ -193,6 +195,7 @@ function buildView(
       matchedFront: null,
       writable,
       priorityWritable: false,
+      priorityStale: false,
       fronts: [],
       noFront: [],
       noDemand: [],
@@ -275,22 +278,18 @@ function buildView(
   }))
 
   // Build priority array
-  const priorityWritable = (writable === true || writable === 'paused') && priority.writable
+  const priorityWritable = (writable === true || writable === 'paused') && priority.writable && !priority.stale
   const viewPriority = buildPriority(priority, demands, backlog)
-
-  // If priority is stale, mark initiative as stale too
-  const viewInitiative = priority.stale && !initiative.stale
-    ? { ...initiative, stale: true }
-    : initiative
 
   return {
     id: folder.id,
     dir: folder.dir,
     ok: true,
-    initiative: viewInitiative,
+    initiative,
     matchedFront: matchedFrontId,
     writable,
     priorityWritable,
+    priorityStale: priority.stale,
     fronts: viewFronts,
     noFront,
     noDemand,

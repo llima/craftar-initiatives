@@ -404,3 +404,18 @@ describe('state value escaping', () => {
     assert.ok(!html.includes('<b>x</b>'), 'raw <b> tag is not present')
   })
 })
+
+describe('a stale priority.md', () => {
+  test('the priority section says it is being written, no initiative note appears, and the move buttons are disabled', () => {
+    const rows: PanelView['priority'] = [
+      { ref: 'demands/1-a', kind: 'demand', id: '1-a', title: 'A', state: 'queued', movable: true, stale: false },
+      { ref: 'demands/2-b', kind: 'demand', id: '2-b', title: 'B', state: 'queued', movable: true, stale: false },
+    ]
+    const html = viewHtml(okAnswer([minimalView({ priority: rows, priorityWritable: false, priorityStale: true })]))
+    assert.ok(html.includes('priority.md is being written: showing the last good read.'))
+    assert.ok(!html.includes('Being written: showing the last good read.'))
+    const moves = html.match(/<button[^>]*data-move[^>]*>/g) ?? []
+    assert.equal(moves.length, 6)
+    assert.ok(moves.every((b) => / disabled/.test(b)))
+  })
+})

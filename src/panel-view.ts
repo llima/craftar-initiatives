@@ -15,6 +15,7 @@ export type PanelView = {
   matchedFront: string | null
   writable: false | 'closing' | 'newer schema' | 'unreadable' | 'paused' | true
   priorityWritable: boolean
+  priorityStale?: boolean
   fronts: { front: Front; matched: boolean; parallel: boolean; demands: { demand: Demand; plans: Plan[] }[] }[]
   noFront: { demand: Demand; plans: Plan[] }[]
   noDemand: Plan[]
@@ -218,7 +219,8 @@ ${staleNote}
 function priorityHtml(
   priority: PanelView['priority'],
   initiativeId: string,
-  priorityWritable: boolean
+  priorityWritable: boolean,
+  priorityStale: boolean
 ): string {
   if (priority.length === 0) return ''
 
@@ -226,7 +228,9 @@ function priorityHtml(
   const firstMovableRef = movableRows[0]?.ref ?? null
   const lastMovableRef = movableRows[movableRows.length - 1]?.ref ?? null
 
-  let html = '<h3>Priority</h3><ol class="priority-list">'
+  let html = '<h3>Priority</h3>'
+  if (priorityStale) html += '<div class="note">priority.md is being written: showing the last good read.</div>'
+  html += '<ol class="priority-list">'
   for (const row of priority) {
     if (row.kind === 'gone') {
       html += `<li class="gone">gone: ${esc(row.ref)}</li>`
@@ -324,7 +328,7 @@ ${writableNote(view)}`
   html += backlogHtml(backlog)
 
   // Priority
-  html += priorityHtml(priority, view.id, priorityWritable)
+  html += priorityHtml(priority, view.id, priorityWritable, view.priorityStale === true)
 
   // New item form
   html += newItemHtml(view.id, writable)

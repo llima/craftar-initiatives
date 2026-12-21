@@ -311,6 +311,11 @@ export default function activate(orca: OrcaWorkerApi): void {
 
           const view = views[0]
 
+          // A half written priority.md: its last good read is shown, and the order waits for it
+          if (view.priorityStale) {
+            return { ok: false, message: 'Not moved: priority.md is being written.' }
+          }
+
           // Check priorityWritable
           if (!view.priorityWritable) {
             if (view.writable === 'unreadable') {
