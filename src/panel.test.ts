@@ -188,6 +188,21 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
       // After the first read completes, the queued read should start
       const totalReads = asked.filter(([n]) => n === 'ini.read').length
       assert.equal(totalReads, 2, 'exactly one more ini.read follows after first completes')
+
+      // Test 11: Save button remains enabled for a paused initiative
+      // Switch to paused view and verify button is not disabled
+      holdReads = false
+      resolvers = []
+      answer.views = [minimalView({ writable: 'paused' })]
+      postFrameEvent('workspace.changed')
+      await settle()
+      await settle()
+
+      // The Save button should not be disabled for a paused initiative
+      const pausedButtonPattern = /<button[^>]*data-save[^>]*>/
+      const pausedMatch = contentHtml.match(pausedButtonPattern)
+      assert.ok(pausedMatch, 'Save button found for paused initiative')
+      assert.ok(!pausedMatch[0].includes('disabled'), 'Save button is not disabled for paused initiative')
     }
   )
 })
