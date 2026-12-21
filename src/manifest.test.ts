@@ -99,8 +99,32 @@ test('description is at most 300 characters and contains backlog/, backlog and p
   assert.ok(manifest.description.includes('priority.md'), 'description should contain "priority.md"')
 })
 
-test('no top level icon, cover, screenshots fields', () => {
-  assert.equal(manifest.icon, undefined)
+test('manifest.icon is assets/icon.png, cover and screenshots are undefined, the PNG exists and is 256x256', () => {
+  assert.equal(manifest.icon, 'assets/icon.png')
   assert.equal(manifest.cover, undefined)
   assert.equal(manifest.screenshots, undefined)
+
+  // Read the PNG file and verify signature and dimensions
+  const pngPath = join(ROOT, 'assets/icon.png')
+  const pngData = readFileSync(pngPath)
+
+  // PNG signature: 89 50 4E 47 0D 0A 1A 0A
+  const pngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+  for (let i = 0; i < 8; i++) {
+    assert.equal(pngData[i], pngSignature[i], `PNG signature byte ${i} matches`)
+  }
+
+  // IHDR width at byte offset 16, height at byte offset 20 (big endian uint32)
+  const width = pngData.readUInt32BE(16)
+  const height = pngData.readUInt32BE(20)
+  assert.equal(width, 256, 'PNG width is 256')
+  assert.equal(height, 256, 'PNG height is 256')
+})
+
+test('assets/icon.svg exists and contains the logo colours', () => {
+  const svgPath = join(ROOT, 'assets/icon.svg')
+  const svgContent = readFileSync(svgPath, 'utf8')
+  assert.ok(svgContent.includes('#E7ECF1'), 'SVG contains white colour #E7ECF1')
+  assert.ok(svgContent.includes('#E9915A'), 'SVG contains orange colour #E9915A')
+  assert.ok(svgContent.includes('#7FB4D6'), 'SVG contains blue colour #7FB4D6')
 })
