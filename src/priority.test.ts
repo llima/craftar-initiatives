@@ -156,20 +156,24 @@ test('priorityContent generates correct output', () => {
   )
 })
 
-// Test: failed write removes the temp file
-test('replacePriority removes temp file on write failure', () => {
+// Test: a rename that fails after the temporary file exists removes that file
+test('replacePriority removes its temporary file when the rename fails', () => {
   const dir = tempDir()
   writeFileSync(
     join(dir, 'initiative.md'),
     '---\nschema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open\n---\n'
   )
-  // Create priority.md as a directory so renameSync will fail
-  mkdirSync(join(dir, 'priority.md'))
-
-  const result = replacePriority(dir, null, ['demands/y'], fixedClock)
+  // priority.md is absent at the check; the clock, asked for the temporary name after it,
+  // puts a folder in its place, so the rename fails once the temporary file exists
+  const clock = {
+    now: fixedClock.now,
+    hex6: () => {
+      mkdirSync(join(dir, 'priority.md'))
+      return 'a3f9c2'
+    },
+  }
+  const result = replacePriority(dir, null, ['demands/y'], clock)
   assert.equal(result.ok, false)
-
-  // Check no .tmp files left
   const entries = readdirSync(dir).filter((e) => e.startsWith('.priority.md.') && e.endsWith('.tmp'))
   assert.deepEqual(entries, [])
 })
