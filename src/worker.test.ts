@@ -1458,3 +1458,50 @@ test('schema 0 makes initiative.md unreadable and both writes refuse', async () 
   assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), priorityBefore)
   await w.deactivate()
 })
+
+for (const initiative of ['2026-12-21-other', '../x', '/tmp/x']) {
+  test(`ini.priority.move with never shown id ${initiative} is refused and writes nothing`, async () => {
+    const { root, home, initDir } = setupFixture()
+    main.setCliRunnerForTests(mockCliRunner(root))
+    main.setHomeForTests(home)
+    main.setClockForTests(fixedClock)
+    const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+    const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+    const shown = (readAnswer.views as { priorityText: string | null }[])[0].priorityText
+    const before = readFileSync(join(initDir, 'priority.md'), 'utf8')
+    const answer = (await w.request('ini.priority.move', { initiative, ref: 'demands/3-report', how: 'first', shown })) as WriteAnswer
+    assert.equal(answer.ok, false)
+    assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), before)
+    await w.deactivate()
+  })
+}
+
+test('after ok read then none read, ini.priority.move with the earlier id is refused and writes nothing', async () => {
+  const { root, home, initDir } = setupFixture()
+  let calls = 0
+  main.setCliRunnerForTests(async (args) => {
+    if (args[0] === 'worktree' && args[1] === 'ps') {
+      calls++
+      if (calls === 1) {
+        return { worktrees: [{ address: { worktree: 'wt-1' }, hostId: 'local', path: join(root, 'projects/acme-api'), branch: 'refs/heads/feat/login-form' }] }
+      }
+      return { worktrees: [] }
+    }
+    return {}
+  })
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const first = (await w.request('ini.read', {})) as ReadAnswer
+  const shown = (first.views as { priorityText: string | null }[])[0].priorityText
+  const second = (await w.request('ini.read', {})) as ReadAnswer
+  assert.equal(second.state, 'none')
+  const before = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing', ref: 'demands/3-report', how: 'first', shown,
+  })) as WriteAnswer
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This initiative is no longer shown. Read again.')
+  assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), before)
+  await w.deactivate()
+})
