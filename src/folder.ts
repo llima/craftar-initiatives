@@ -1,6 +1,6 @@
 // Read initiative folders with the last good read cache (Spec 66, sections 4, 5.2, 5.3, 11).
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, basename } from 'node:path'
 import { parse, isInteger, isTimestamp, isDate, MAX_BYTES, type Value } from './grammar'
 
 // Patterns
@@ -672,7 +672,7 @@ function readEntities<T>(
 }
 
 export function readFolder(dir: string, cache: Cache): Folder {
-  const id = dir.split('/').pop() || ''
+  const id = basename(dir)
   const unreadable: Unreadable[] = []
 
   // Read initiative.md
