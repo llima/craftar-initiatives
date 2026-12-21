@@ -64,6 +64,7 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
   let holdReads = false
   let resolvers: ((v: unknown) => void)[] = []
   let saveReply: { ok: boolean; message?: string } | null = null
+  let moveReply: { ok: boolean; message?: string } = { ok: true }
 
   await withFrame(
     async (name, input) => {
@@ -93,7 +94,7 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
         return { ok: false, message: 'Another save is running.' }
       }
       if (name === 'ini.priority.move') {
-        return { ok: true }
+        return moveReply
       }
       return { ok: true }
     },
@@ -114,6 +115,7 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
           set: (v: string) => {
             contentAssignCount++
             contentHtml = v
+            content.forget()
             // A real redraw replaces the message elements: start them empty, the page must restore them
             const m = byId('saveMsg-2026-12-21-acme-billing')
             if (m) m.textContent = ''
@@ -296,7 +298,11 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
         .querySelectorAll('[data-move]')
         .find((b) => b.dataset.move === 'up' && b.dataset.ref === 'demands/2-review')
       assert.ok(upBtn, 'Up button of the second row found')
-      assert.ok(upBtn!.on['click']?.length, 'the panel listens to it')
+      assert.equal(upBtn!.on['click']?.length, 1, 'the panel listens to it once')
+      // Refused: the files stay as they were, so the read after it brings the same answer
+      moveReply = { ok: false, message: 'Another save is running.' }
+      for (const handler of upBtn!.on['click']) handler({})
+      // A second press while the first runs sends nothing more
       for (const handler of upBtn!.on['click']) handler({})
       await settle()
       await settle()
@@ -313,6 +319,14 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
       // Verify ini.read follows
       const moveReadRequests = asked.filter(([n]) => n === 'ini.read')
       assert.ok(moveReadRequests.length >= 1, 'ini.read follows after move')
+
+      // After the refusal the drawn move buttons are usable again, and the refusal is shown
+      const upAgain = content
+        .querySelector('[data-initiative="2026-12-21-acme-billing"]')!
+        .querySelectorAll('[data-move]')
+        .find((b) => b.dataset.move === 'up' && b.dataset.ref === 'demands/2-review')
+      assert.equal(upAgain?.disabled, false, 'the move buttons are enabled again after a refused move')
+      assert.equal(byId('priorityMsg-2026-12-21-acme-billing').textContent, 'Another save is running.')
 
       // --- A refused save in a paused initiative: the message survives a redraw, Save stays enabled ---
       answer.views = [minimalView({ writable: 'paused' })]

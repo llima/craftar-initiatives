@@ -33,6 +33,8 @@ let focused: { initiative: string; kind: 'textarea' | 'link' } | null = null
 // Form state per initiative: keyed by initiative id
 const formState: Map<string, { text: string; link: string }> = new Map()
 const savePending: Set<string> = new Set()
+/** Initiatives with a move running: their move buttons stay disabled until it ends. */
+const movePending: Set<string> = new Set()
 
 // Priority text per initiative (updated on each read)
 const priorityTextByInitiative: Map<string, string | null> = new Map()
@@ -295,10 +297,15 @@ function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
   const priorityMsg = document.getElementById(`priorityMsg-${view.id}`)
   const moveButtons = section.querySelectorAll('[data-move]') as NodeListOf<HTMLButtonElement>
 
+  // A redraw while a move runs draws its buttons disabled too
+  if (movePending.has(view.id)) {
+    for (const b of moveButtons) (b as HTMLButtonElement).disabled = true
+  }
+
   for (const btn of moveButtons) {
     const button = btn as HTMLButtonElement
     button.addEventListener('click', async () => {
-      if (button.disabled) return
+      if (button.disabled || movePending.has(view.id)) return
 
       const ref = button.dataset.ref
       const how = button.dataset.move as 'up' | 'down' | 'first'
@@ -310,6 +317,7 @@ function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
       priorityMessages.delete(view.id)
 
       // Disable all move buttons during the operation
+      movePending.add(view.id)
       for (const b of moveButtons) {
         (b as HTMLButtonElement).disabled = true
       }
@@ -332,8 +340,6 @@ function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
         if (msg) {
           priorityMessages.set(view.id, msg)
         }
-        // Read again to get updated view
-        void read()
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Could not move.'
         if (priorityMsg) {
@@ -341,10 +347,11 @@ function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
         }
         // Store message for persistence across reads
         priorityMessages.set(view.id, msg)
-        // Re-enable buttons on error (read() will not be called)
-        for (const b of moveButtons) {
-          (b as HTMLButtonElement).disabled = false
-        }
+      } finally {
+        movePending.delete(view.id)
+        // Draw again even when the answer is the same, so the buttons come back as the files allow
+        drawn = ''
+        void read()
       }
     })
   }

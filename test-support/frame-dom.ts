@@ -1,6 +1,14 @@
 // The few DOM calls the panel page makes, and Orca's global `orca`, for tests that run in Node.
 // Based on the Craftar Graph pattern. No em dash or en dash.
 
+/** Whether the first tag holding `attr` in `html` carries `disabled`. */
+function disabledIn(html: string, attr: string): boolean {
+  const at = html.indexOf(attr)
+  if (at < 0) return false
+  const tag = html.slice(html.lastIndexOf('<', at), html.indexOf('>', at) + 1)
+  return /\sdisabled[\s>]/.test(tag)
+}
+
 export class El {
   id = ''
   tagName = 'DIV'
@@ -9,7 +17,20 @@ export class El {
   dataset: Record<string, string> = {}
   kids: El[] = []
   textContent = ''
-  innerHTML = ''
+  private html = ''
+  /** Setting the HTML makes fresh child elements, as a real DOM does: the caches are dropped. */
+  get innerHTML(): string {
+    return this.html
+  }
+  set innerHTML(v: string) {
+    this.html = v
+    this.forget()
+  }
+  /** Drop the child elements made from the earlier HTML. */
+  forget(): void {
+    this.childCache.clear()
+    this.allCache.clear()
+  }
   value = ''
   clientWidth = 0
   clientHeight = 0
@@ -112,6 +133,7 @@ export class El {
         if (this.innerHTML.includes(`data-${name}="${value}"`)) {
           const el = new El()
           el.dataset[name] = value
+          el.disabled = disabledIn(this.innerHTML, `data-${name}="${value}"`)
           el.innerHTML = this.innerHTML  // Pass down innerHTML for nested queries
           this.childCache.set(key, el)
           return el
@@ -122,6 +144,7 @@ export class El {
         if (pattern.test(this.innerHTML)) {
           const el = new El()
           el.dataset[name] = ''
+          el.disabled = disabledIn(this.innerHTML, `data-${name}`)
           el.innerHTML = this.innerHTML
           this.childCache.set(key, el)
           return el
