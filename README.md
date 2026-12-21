@@ -25,7 +25,7 @@ On your press only:
 - The initiative's `priority.md` (replaced only when the file did not change since the panel showed it).
 - It may create a missing `backlog/` folder (one folder, never recursive).
 
-The order waits, and a move is refused, while `priority.md` is being written or anything under `demands/` or `backlog/` cannot be read, so no listed item loses its place.
+The order waits, and a move is refused, while `priority.md` is being written or anything under `demands/` or `backlog/` cannot be read (a file whose name is not an id excepted: it is listed as unreadable, but it is no item), so no listed item loses its place.
 
 ## Settings
 
