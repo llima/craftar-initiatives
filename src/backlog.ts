@@ -214,7 +214,12 @@ export function createBacklog(
       // writeSync may write fewer bytes than asked: loop until all of them are written
       const bytes = Buffer.from(content, 'utf8')
       let done = 0
-      while (done < bytes.length) done += writeSync(fd, bytes, done, bytes.length - done)
+      while (done < bytes.length) {
+        const n = writeSync(fd, bytes, done, bytes.length - done)
+        // A write that makes no progress would loop forever: fail it instead
+        if (n <= 0) throw Object.assign(new Error('nothing written'), { code: 'EIO' })
+        done += n
+      }
     } finally {
       closeSync(fd)
       fd = null
