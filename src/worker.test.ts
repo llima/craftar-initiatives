@@ -1685,3 +1685,19 @@ test('a stray file under demands/ whose name is not an id holds no move and make
   assert.deepEqual(answer, { ok: true })
   await w.deactivate()
 })
+
+test('a gone listed backlog item with another demand unreadable names demands/, not that file', { skip: process.platform === 'win32' }, async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+  renameSync(join(initDir, 'backlog/20261221090100-a3f9c2.md'), join(home, 'gone.md'))
+  writeFileSync(join(home, '5-other.md'), '---\nkind: demand\ntitle: Other\nfront: 1-module-a\nstate: queued\n---\n')
+  symlinkSync(join(home, '5-other.md'), join(initDir, 'demands/5-other.md'))
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const rows = (readAnswer.views as { priority: { ref: string; kind: string; file?: string }[] }[])[0].priority
+  const row = rows.find((r) => r.ref === 'backlog/20261221090100-a3f9c2')
+  assert.deepEqual(row && { kind: row.kind, file: row.file }, { kind: 'unreadable', file: 'demands/' })
+  await w.deactivate()
+})

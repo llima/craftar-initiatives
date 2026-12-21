@@ -419,3 +419,15 @@ describe('a stale priority.md', () => {
     assert.ok(moves.every((b) => / disabled/.test(b)))
   })
 })
+
+describe('an unreadable priority row', () => {
+  test('a folder says the item may be behind something in it; a file is named', () => {
+    const rows: PanelView['priority'] = [
+      { ref: 'backlog/20261221090100-a3f9c2', kind: 'unreadable', id: '20261221090100-a3f9c2', file: 'demands/', movable: false },
+      { ref: 'demands/3-report', kind: 'unreadable', id: '3-report', file: 'demands/3-report.md', movable: false },
+    ]
+    const html = viewHtml(okAnswer([minimalView({ priority: rows })]))
+    assert.ok(html.includes('backlog/20261221090100-a3f9c2: may be behind something in demands/ that cannot be read'))
+    assert.ok(html.includes('cannot be read: demands/3-report.md'))
+  })
+})
