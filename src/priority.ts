@@ -145,7 +145,10 @@ export function replacePriority(
     fd = openSync(tmpPath, 'wx')
     tmpCreated = true
     try {
-      writeSync(fd, content)
+      // writeSync may write fewer bytes than asked: loop until all of them are written
+      const bytes = Buffer.from(content, 'utf8')
+      let done = 0
+      while (done < bytes.length) done += writeSync(fd, bytes, done, bytes.length - done)
     } finally {
       closeSync(fd)
       fd = null
