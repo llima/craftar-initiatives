@@ -1,0 +1,42 @@
+# Craftar Initiatives
+
+See the initiative of the worktree you are on: its fronts, demands, plans, backlog and priority.
+
+**Warning**: approving this plugin gives its worker the full rights of a Node process run as you (the `trusted-worker` profile). It writes exactly two kinds of file, only on your press: a new backlog item (`backlog/<id>.md`, never overwriting anything) and the initiative's `priority.md` (replaced only when it did not change since the panel showed it). It asks for no write capability, so Orca's approval screen does not show these writes. It runs one read only Orca CLI command (`worktree ps`) to find the folder of the workspace in focus, and one that only changes what Orca shows (`plugin open` of its own panel).
+
+## Install
+
+Not published yet. Requires Orca 1.4.314 or later. The CLI is `orca-ide` on Linux and `orca` elsewhere.
+
+## Capabilities
+
+- `workspace:read`: which workspace is in focus.
+- `settings:own`: its two settings.
+
+## What it reads
+
+The initiative folders under `docs/initiatives/` (read only, links never followed).
+
+## Settings
+
+- **Path to the orca CLI**: empty to find it automatically.
+- **Refresh interval (seconds)**: how often the panel reads the initiative files again while it is visible (10 to 600, default 20).
+
+## Development
+
+Run tests:
+
+```
+orca-ide plugin test .
+```
+
+Type check (after `npm ci --ignore-scripts`):
+
+```
+orca-ide plugin types .
+./node_modules/.bin/tsc -p .
+```
+
+## License
+
+MIT

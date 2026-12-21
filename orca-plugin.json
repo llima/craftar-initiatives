@@ -1,0 +1,64 @@
+{
+  "manifestVersion": 2,
+  "id": "craftar-initiatives",
+  "name": "Craftar Initiatives",
+  "version": "0.1.0",
+  "description": "See the initiative of the worktree you are on: its fronts, demands, plans, backlog and priority. Know before you install: it writes two kinds of file, only when you press its buttons: a new backlog item in the initiative's backlog folder, and the initiative's priority.md.",
+  "author": {
+    "name": "Luiz Lima"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/llima/craftar-initiatives",
+  "homepage": "https://github.com/llima/craftar-initiatives",
+  "engines": {
+    "orca": ">=1.4.314"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "initiatives",
+        "title": "Craftar Initiatives",
+        "icon": {
+          "path": "M4 5h16M4 12h16M4 19h10"
+        },
+        "entry": "src/panel.ts",
+        "ui": "html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "craftar-initiatives.open",
+        "title": "Craftar Initiatives: open the panel"
+      }
+    ],
+    "settings": [
+      {
+        "key": "orcaCli",
+        "title": "Path to the orca CLI",
+        "description": "Empty to find it automatically.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "refreshSeconds",
+        "title": "Refresh interval (seconds)",
+        "description": "How often the panel reads the initiative files again while it is visible.",
+        "type": "integer",
+        "default": 20,
+        "minimum": 10,
+        "maximum": 600
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ]
+}
