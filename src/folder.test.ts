@@ -1006,6 +1006,34 @@ by: plugin
     assert.equal(folder.priority.writable, false)
     assert.deepEqual(folder.priority.refs, [{ folder: 'demands', id: '1-invoice-export' }])
   })
+
+  it('a backlog item with schema: 0 is unreadable with bad schema', () => {
+    const root = tempDir()
+    const initDir = writeAcmeInitiative(root)
+    writeFileSync(
+      join(initDir, 'backlog/20261221100000-zero00.md'),
+      '---\nschema: 0\nkind: backlog\nstate: new\nsource: plugin\ncreated: 2026-12-21T10:00:00Z\n---\nZero.\n'
+    )
+    const folder = readFolder(initDir, new Map())
+    assert.equal(folder.ok, true)
+    if (!folder.ok) return
+    assert.equal(folder.backlog.some((b) => b.id === '20261221100000-zero00'), false)
+    assert.ok(folder.unreadable.some((u) => u.file === 'backlog/20261221100000-zero00.md' && u.reason === 'bad schema'))
+  })
+
+  it('priority.md with schema: 0 is unreadable with bad schema and not writable', () => {
+    const root = tempDir()
+    const initDir = writeAcmeInitiative(root)
+    writeFileSync(
+      join(initDir, 'priority.md'),
+      '---\nschema: 0\nkind: priority\nupdated: 2026-12-21T09:00:00Z\nby: plugin\n---\n- demands/1-invoice-export\n'
+    )
+    const folder = readFolder(initDir, new Map())
+    assert.equal(folder.ok, true)
+    if (!folder.ok) return
+    assert.equal(folder.priority.writable, false)
+    assert.ok(folder.unreadable.some((u) => u.file === 'priority.md' && u.reason === 'bad schema'))
+  })
 })
 
 // Test 12: nothing is written
