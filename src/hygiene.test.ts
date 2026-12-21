@@ -1,0 +1,76 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs'
+import { join, relative } from 'node:path'
+
+const ROOT = join(import.meta.dirname, '..')
+
+function files(dir: string): string[] {
+  const out: string[] = []
+  for (const n of readdirSync(dir)) {
+    if (n === 'node_modules' || n === '.orca' || n === '.git') continue
+    const p = join(dir, n)
+    if (statSync(p).isDirectory()) out.push(...files(p))
+    else out.push(p)
+  }
+  return out
+}
+
+test('no U+2013 or U+2014 in any .ts, .json, .md, .yml file or LICENSE of the repository', () => {
+  const offenders = files(ROOT)
+    .filter((f) => /\.(ts|json|md|yml)$/.test(f) || f.endsWith('LICENSE'))
+    .filter((f) => !f.endsWith('package-lock.json'))
+    .filter((f) => /[\u2013\u2014]/.test(readFileSync(f, 'utf8')))
+    .map((f) => relative(ROOT, f))
+  assert.deepEqual(offenders, [])
+})
+
+test('no forbidden network or shell patterns in non test .ts files under src/', () => {
+  const srcFiles = files(join(ROOT, 'src'))
+    .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f))
+  const forbidden = /\bfetch\(|node:https?\b|node:net\b|XMLHttpRequest|WebSocket|sendText|'workspace\.open'|'editor\.open'|shell:\s*true|\bexecSync\b|\bexec\(/
+  for (const f of srcFiles) {
+    const content = readFileSync(f, 'utf8')
+    const r = relative(ROOT, f)
+    assert.doesNotMatch(content, forbidden, `${r} contains a forbidden pattern`)
+  }
+})
+
+test('child_process is imported by no file under src/ but src/orca-cli.ts', () => {
+  const srcFiles = files(join(ROOT, 'src')).filter((f) => /\.ts$/.test(f))
+  const orcaCliPath = join(ROOT, 'src/orca-cli.ts')
+  const offenders: string[] = []
+  for (const f of srcFiles) {
+    if (f === orcaCliPath) continue
+    const content = readFileSync(f, 'utf8')
+    if (/from ['"](?:node:)?child_process['"]/.test(content)) {
+      offenders.push(relative(ROOT, f))
+    }
+  }
+  // If src/orca-cli.ts does not exist yet, that is fine: no file should import child_process
+  if (!existsSync(orcaCliPath)) {
+    // Then no file at all should import child_process
+    const allOffenders = srcFiles
+      .filter((f) => /from ['"](?:node:)?child_process['"]/.test(readFileSync(f, 'utf8')))
+      .map((f) => relative(ROOT, f))
+    assert.deepEqual(allOffenders, [], 'no file should import child_process when src/orca-cli.ts does not exist')
+  } else {
+    assert.deepEqual(offenders, [], 'only src/orca-cli.ts may import child_process')
+  }
+})
+
+test('LICENSE contains correct copyright and no purp1le', () => {
+  const license = readFileSync(join(ROOT, 'LICENSE'), 'utf8')
+  assert.match(license, /MIT License/, 'LICENSE should contain "MIT License"')
+  assert.match(license, /Copyright \(c\) 2026 Luiz Lima/, 'LICENSE should contain "Copyright (c) 2026 Luiz Lima"')
+  assert.doesNotMatch(license, /purp1le/, 'LICENSE should not contain "purp1le"')
+})
+
+test('README first 12 lines contain trusted-worker, full rights of a Node process, backlog and priority.md', () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
+  const first12 = readme.split('\n').slice(0, 12).join('\n')
+  assert.match(first12, /trusted-worker/, 'first 12 lines should contain "trusted-worker"')
+  assert.match(first12, /full rights of a Node process/, 'first 12 lines should contain "full rights of a Node process"')
+  assert.match(first12, /backlog/, 'first 12 lines should contain "backlog"')
+  assert.match(first12, /priority\.md/, 'first 12 lines should contain "priority.md"')
+})
