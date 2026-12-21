@@ -3,7 +3,7 @@ import { test, afterEach } from 'node:test'
 import { mockHost, mountWorker } from 'orca/testing'
 import type { JsonValue } from 'orca/host'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync, readFileSync, chmodSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync, chmodSync, renameSync, symlinkSync, cpSync } from 'node:fs'
 import { join } from 'node:path'
 import { tempDir, removeTempDirs } from '../test-support/tmp'
 import { nonJsonPath } from '../test-support/orca-json'
@@ -1505,3 +1505,53 @@ test('after ok read then none read, ini.priority.move with the earlier id is ref
   assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), before)
   await w.deactivate()
 })
+
+// A link that took the place of the initiative folder, or of a folder above it, is never read through
+function swapForLink(target: string, linkTo: string): void {
+  renameSync(target, `${target}.moved`)
+  symlinkSync(linkTo, target)
+}
+
+function closingCopy(home: string, initDir: string): string {
+  const copy = join(home, 'closing-copy')
+  cpSync(initDir, copy, { recursive: true })
+  writeFileSync(
+    join(copy, 'initiative.md'),
+    '---\nschema: 1\nkind: initiative\ntitle: Elsewhere\ndate: 2026-12-21\nstate: closing\nrun: 2026-12-21-acme-billing\n---\n'
+  )
+  return copy
+}
+
+for (const level of ['initiative', 'initiatives', 'docs'] as const) {
+  for (const press of ['ini.backlog.add', 'ini.priority.move'] as const) {
+    test(`${press} refuses when the ${level} folder became a link after the read, reading nothing through it`, { skip: process.platform === 'win32' }, async () => {
+      const { root, home, initDir } = setupFixture()
+      main.setCliRunnerForTests(mockCliRunner(root))
+      main.setHomeForTests(home)
+      main.setClockForTests(fixedClock)
+      const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+      const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+      const shown = (readAnswer.views as { priorityText: string | null }[])[0].priorityText
+
+      if (level === 'initiative') {
+        swapForLink(initDir, closingCopy(home, initDir))
+      } else {
+        const target = level === 'initiatives' ? join(root, 'docs/initiatives') : join(root, 'docs')
+              const copy = join(home, `${level}-copy`)
+        cpSync(target, copy, { recursive: true })
+        const inCopy = level === 'initiatives' ? join(copy, '2026-12-21-acme-billing') : join(copy, 'initiatives/2026-12-21-acme-billing')
+        writeFileSync(
+          join(inCopy, 'initiative.md'),
+          '---\nschema: 1\nkind: initiative\ntitle: Elsewhere\ndate: 2026-12-21\nstate: closing\nrun: 2026-12-21-acme-billing\n---\n'
+        )
+        swapForLink(target, copy)
+      }
+
+      const answer = (press === 'ini.backlog.add'
+        ? await w.request(press, { initiative: '2026-12-21-acme-billing', text: 'X.' })
+        : await w.request(press, { initiative: '2026-12-21-acme-billing', ref: 'demands/3-report', how: 'first', shown })) as WriteAnswer
+      assert.deepEqual(answer, { ok: false, message: 'The initiative folder is gone.' })
+      await w.deactivate()
+    })
+  }
+}

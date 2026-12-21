@@ -2,7 +2,6 @@
 // Writes nothing but backlog items and priority.md.
 import type { OrcaWorkerApi, Disposable } from 'orca/worker'
 import { homedir } from 'node:os'
-import { lstatSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
   findOrcaCli,
@@ -13,7 +12,7 @@ import {
   type CliRunner,
   type RawWorktree,
 } from './orca-cli'
-import { readRoot, readFolder, type Cache, type Folder } from './folder'
+import { readRoot, readFolder, plainChain, type Cache, type Folder } from './folder'
 import { buildViews, moveRef, type View, type Ref } from './view'
 import { mainCheckout, findRoot, workItem, focusFrom, type Focus } from './locate'
 import { createBacklog, type Clock, realClock } from './backlog'
@@ -225,6 +224,11 @@ export default function activate(orca: OrcaWorkerApi): void {
         const dir = known.get(initiative)!
 
         try {
+          // The folder and those above it are still plain folders: a link is never read through
+          if (!plainChain(dir)) {
+            return { ok: false, message: 'The initiative folder is gone.' }
+          }
+
           // Fresh read
           const folder = readFolder(dir, cache)
           const views = buildViews([folder], null)
@@ -293,13 +297,8 @@ export default function activate(orca: OrcaWorkerApi): void {
 
         writeLock = true
         try {
-          // Guard: ensure dir is still a real directory (not symlink, not gone)
-          try {
-            const stat = lstatSync(dir)
-            if (!stat.isDirectory() || stat.isSymbolicLink()) {
-              return { ok: false, message: 'The initiative folder is gone.' }
-            }
-          } catch {
+          // The folder and those above it are still plain folders: a link is never read through
+          if (!plainChain(dir)) {
             return { ok: false, message: 'The initiative folder is gone.' }
           }
 

@@ -1,6 +1,6 @@
 // Read initiative folders with the last good read cache (Spec 66, sections 4, 5.2, 5.3, 11).
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
-import { join, basename } from 'node:path'
+import { join, basename, dirname } from 'node:path'
 import { parse, isInteger, isTimestamp, isDate, MAX_BYTES, type Value } from './grammar'
 
 // Patterns
@@ -116,6 +116,15 @@ function isRealDirectory(path: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * The initiative folder, `initiatives/` and `docs/` above it are each a plain folder, none a link.
+ * A press checks this before its fresh read, so a folder swapped for a link is never read through.
+ */
+export function plainChain(dir: string): boolean {
+  const initiatives = dirname(dir)
+  return isRealDirectory(dir) && isRealDirectory(initiatives) && isRealDirectory(dirname(initiatives))
 }
 
 // Helper: check if a path exists and is a regular file (not a symlink)
