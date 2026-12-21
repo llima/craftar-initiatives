@@ -308,6 +308,40 @@ describe('shell and header', () => {
     assert.ok(shell.includes('Read again'), 'Read again button present')
     assert.ok(shell.includes('acme-web'), 'worktree name shown')
   })
+
+  test('shell contains the logo SVG with correct attributes before h1', () => {
+    const shell = shellHtml('acme-web')
+    assert.ok(shell.includes('<svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'), 'logo SVG with correct attributes')
+    const headerIdx = shell.indexOf('<header>')
+    const logoIdx = shell.indexOf('class="logo"')
+    const h1Idx = shell.indexOf('<h1>')
+    assert.ok(logoIdx > headerIdx, 'logo is after header')
+    assert.ok(logoIdx < h1Idx, 'logo is before h1')
+  })
+
+  test('shell contains the logo colours exactly once each', () => {
+    const shell = shellHtml('acme-web')
+    const whiteMatches = shell.match(/fill="#E7ECF1"/g)
+    const orangeMatches = shell.match(/fill="#E9915A"/g)
+    const blueMatches = shell.match(/fill="#7FB4D6"/g)
+    assert.equal(whiteMatches?.length, 1, 'white colour appears once')
+    assert.equal(orangeMatches?.length, 1, 'orange colour appears once')
+    assert.equal(blueMatches?.length, 1, 'blue colour appears once')
+  })
+
+  test('shell with null worktree still contains the logo', () => {
+    const shell = shellHtml(null)
+    assert.ok(shell.includes('<svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'), 'logo present with null worktree')
+  })
+
+  test('PANEL_CSS contains svg.logo rule with width, height and flex: none', () => {
+    assert.ok(PANEL_CSS.includes('svg.logo {'), 'svg.logo rule exists')
+    const logoRuleStart = PANEL_CSS.indexOf('svg.logo {')
+    const logoRuleEnd = PANEL_CSS.indexOf('}', logoRuleStart)
+    const logoRule = PANEL_CSS.slice(logoRuleStart, logoRuleEnd + 1)
+    assert.ok(logoRule.includes('width: 20px'), 'logo rule has width: 20px')
+    assert.ok(logoRule.includes('flex: none'), 'logo rule has flex: none')
+  })
 })
 
 describe('esc function', () => {
