@@ -187,8 +187,7 @@ function isRealDirectory(path: string): boolean {
  * Find the initiative root by walking up from S, then (if not found) from M.
  * At most 32 levels each (the start folder is level 1).
  * Never goes above home (stops after checking home itself).
- * A start outside home is walked only up to the filesystem root within 32 levels.
- * A start equal to or under home never checks a parent of home.
+ * Never checks any folder that is an ancestor of home, wherever the start is.
  */
 export function findRoot(s: string, m: string, home: string): string | null {
   // Try from S first

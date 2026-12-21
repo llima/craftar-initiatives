@@ -2,7 +2,7 @@
 
 See the initiative of the worktree you are on: its fronts, demands, plans, backlog and priority.
 
-**Warning**: approving this plugin gives its worker the full rights of a Node process run as you (the `trusted-worker` profile). It writes exactly two kinds of file, only on your press: a new backlog item (`backlog/<id>.md`, never overwriting anything) and the initiative's `priority.md` (replaced only when it did not change since the panel showed it). It asks for no write capability, so Orca's approval screen does not show these writes. It runs one read only Orca CLI command (`worktree ps`) to find the folder of the workspace in focus, and one that only changes what Orca shows (`plugin open` of its own panel).
+**Warning**: approving this plugin gives its worker the full rights of a Node process run as you (the `trusted-worker` profile). It writes exactly two kinds of file, only on your press: a new backlog item (`backlog/<id>.md`, never overwriting anything) and the initiative's `priority.md` (replaced only when it did not change since the panel showed it). It may create a missing `backlog/` folder (one folder, never recursive). It asks for no write capability, so Orca's approval screen does not show these writes. It runs one read only Orca CLI command (`worktree ps`) to find the folder of the workspace in focus, and one that only changes what Orca shows (`plugin open` of its own panel).
 
 ## Install
 
@@ -16,6 +16,14 @@ Not published yet. Requires Orca 1.4.314 or later. The CLI is `orca-ide` on Linu
 ## What it reads
 
 The initiative folders under `docs/initiatives/` (read only, links never followed). It also reads `.git` and `.git/commondir` to find the main checkout from a worktree, by lstat and at most 256 KiB, never above home and at most 32 levels up.
+
+## What it writes
+
+On your press only:
+
+- A new backlog item in the initiative's `backlog/` folder (`backlog/<id>.md`, exclusive create through a hard link, never overwrites).
+- The initiative's `priority.md` (replaced only when the file did not change since the panel showed it).
+- It may create a missing `backlog/` folder (one folder, never recursive).
 
 ## Settings
 

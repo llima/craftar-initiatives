@@ -90,8 +90,9 @@ test('contributes.settings deep equal the two settings', () => {
   ])
 })
 
-test('description is at most 300 characters and contains backlog and priority.md', () => {
+test('description is at most 300 characters and contains backlog/, backlog and priority.md', () => {
   assert.ok(manifest.description.length <= 300, `description is ${manifest.description.length} characters, expected at most 300`)
+  assert.ok(manifest.description.includes('backlog/'), 'description should contain "backlog/"')
   assert.ok(manifest.description.includes('backlog'), 'description should contain "backlog"')
   assert.ok(manifest.description.includes('priority.md'), 'description should contain "priority.md"')
 })
