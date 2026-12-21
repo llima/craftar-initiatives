@@ -10,7 +10,7 @@ import {
   serialize,
   MAX_BYTES,
   type Parsed,
-} from './grammar.ts'
+} from './grammar'
 
 // Test 1: Basic parsing
 test('parses basic frontmatter with LF line endings', () => {

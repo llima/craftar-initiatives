@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, unlinkSync, symlinkSync, lstatSync, statSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { platform } from 'node:os'
-import { tempDir, removeTempDirs } from '../test-support/tmp.js'
+import { tempDir, removeTempDirs } from '../test-support/tmp'
 import {
   readFolder,
   readRoot,
@@ -17,7 +17,7 @@ import {
   type Backlog,
   type Priority,
   type Unreadable,
-} from './folder.js'
+} from './folder'
 
 after(removeTempDirs)
 

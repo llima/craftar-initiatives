@@ -1,7 +1,7 @@
 // Read initiative folders with the last good read cache (Spec 66, sections 4, 5.2, 5.3, 11).
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { parse, isInteger, isTimestamp, isDate, MAX_BYTES, type Value } from './grammar.js'
+import { parse, isInteger, isTimestamp, isDate, MAX_BYTES, type Value } from './grammar'
 
 // Patterns
 const INITIATIVE_FOLDER_RE = /^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]{0,63}$/
