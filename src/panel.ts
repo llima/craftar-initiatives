@@ -34,6 +34,13 @@ let focused: { initiative: string; kind: 'textarea' | 'link' } | null = null
 const formState: Map<string, { text: string; link: string }> = new Map()
 const savePending: Set<string> = new Set()
 
+// Priority text per initiative (updated on each read)
+const priorityTextByInitiative: Map<string, string | null> = new Map()
+
+// Messages per initiative and kind (survive reads, cleared on next press)
+const saveMessages: Map<string, string> = new Map()
+const priorityMessages: Map<string, string> = new Map()
+
 // Draw shell once
 const worktreeName = '' // Will be updated on first read
 document.body.innerHTML = shellHtml(null)
@@ -71,6 +78,12 @@ async function read(): Promise<void> {
     // Only use this answer if it's the latest
     if (mySeq < answerSeq) return
     currentAnswer = answer
+    // Update priorityText per initiative
+    if (answer.state === 'ok') {
+      for (const view of answer.views) {
+        priorityTextByInitiative.set(view.id, view.priorityText)
+      }
+    }
     draw()
     scheduleRefresh(answer.refreshSeconds)
   } catch (e) {
@@ -170,6 +183,17 @@ function draw(): void {
       if (!view.ok) continue
       setupForm(view, currentAnswer, toFocus)
       setupPriority(view, currentAnswer)
+      // Restore saved messages from module state
+      const savedSaveMsg = saveMessages.get(view.id)
+      if (savedSaveMsg) {
+        const msgEl = document.getElementById(`saveMsg-${view.id}`)
+        if (msgEl) msgEl.textContent = savedSaveMsg
+      }
+      const savedPriorityMsg = priorityMessages.get(view.id)
+      if (savedPriorityMsg) {
+        const msgEl = document.getElementById(`priorityMsg-${view.id}`)
+        if (msgEl) msgEl.textContent = savedPriorityMsg
+      }
     }
   }
 }
@@ -217,6 +241,9 @@ function setupForm(
     if (savePending.has(view.id)) return
     if (saveBtn.disabled) return
 
+    // Clear saved message on press
+    saveMessages.delete(view.id)
+
     const text = textarea.value.trim()
     const link = linkInput.value.trim()
 
@@ -247,6 +274,8 @@ function setupForm(
         linkInput.value = ''
         formState.set(view.id, { text: '', link: '' })
         if (saveMsg) saveMsg.textContent = 'Saved.'
+        // Store message for persistence across reads
+        saveMessages.set(view.id, 'Saved.')
         // Read again to get updated view
         void read()
       } else {
@@ -266,7 +295,7 @@ function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
   const section = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
   if (!section) return
 
-  const priorityMsg = document.getElementById('priorityMsg')
+  const priorityMsg = document.getElementById(`priorityMsg-${view.id}`)
   const moveButtons = section.querySelectorAll('[data-move]')
 
   for (const btn of moveButtons) {
@@ -280,22 +309,33 @@ function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
 
       if (!ref || !how || !initiative) return
 
+      // Clear saved message on press
+      priorityMessages.delete(view.id)
+
       try {
+        // Use the priorityText from module state (updated on each read)
+        const shown = priorityTextByInitiative.get(view.id) ?? null
         const result = (await orca.plugin.request('ini.priority.move', {
           initiative,
           ref,
           how,
-          shown: view.priorityText,
+          shown,
         })) as { ok: boolean; message?: string }
 
+        const msg = result.message ?? ''
         if (priorityMsg) {
-          priorityMsg.textContent = result.message ?? ''
+          priorityMsg.textContent = msg
+        }
+        // Store message for persistence across reads
+        if (msg) {
+          priorityMessages.set(view.id, msg)
         }
         // Read again to get updated view
         void read()
       } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Could not move.'
         if (priorityMsg) {
-          priorityMsg.textContent = e instanceof Error ? e.message : 'Could not move.'
+          priorityMsg.textContent = msg
         }
       }
     })

@@ -318,3 +318,32 @@ describe('esc function', () => {
     assert.equal(esc('<script>alert("xss")</script>'), '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;')
   })
 })
+
+// Test: a view whose front state is <b>x</b> shows &lt;b&gt;x&lt;/b&gt;
+describe('state value escaping', () => {
+  test('a front with state <b>x</b> shows it escaped', () => {
+    // Build a view with a front that has a malicious state value (simulated)
+    // Since states are constrained, we test that any state value passed through is escaped
+    const view = minimalView({
+      fronts: [
+        {
+          front: {
+            id: 'f1',
+            title: 'Front 1',
+            state: '<b>x</b>' as 'running', // simulating a bad state for XSS testing
+            work: [],
+            body: '',
+            stale: false,
+          },
+          matched: false,
+          parallel: false,
+          demands: [],
+        },
+      ],
+    })
+    const html = viewHtml(okAnswer([view]))
+    // The state should be escaped
+    assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;'), 'front state is escaped')
+    assert.ok(!html.includes('<b>x</b>'), 'raw <b> tag is not present')
+  })
+})

@@ -18,7 +18,7 @@ export type PanelView = {
   fronts: { front: Front; matched: boolean; parallel: boolean; demands: { demand: Demand; plans: Plan[] }[] }[]
   noFront: { demand: Demand; plans: Plan[] }[]
   noDemand: Plan[]
-  backlog: (Pick<Backlog, 'id' | 'state'> & { label: string; link?: string })[]
+  backlog: (Pick<Backlog, 'id' | 'state' | 'stale'> & { label: string; link?: string })[]
   priority: PriorityRow[]
   unreadable: Unreadable[]
   priorityText: string | null
@@ -99,17 +99,17 @@ function writableNote(view: PanelView): string {
 
 /** State mark text for fronts. */
 function frontStateMark(state: Front['state']): string {
-  return state // running, waiting, queued, done, parked
+  return esc(state) // running, waiting, queued, done, parked
 }
 
 /** State mark text for demands. */
 function demandStateMark(state: Demand['state']): string {
-  return state // running, queued, done, dropped
+  return esc(state) // running, queued, done, dropped
 }
 
 /** State mark text for plans. */
 function planStateMark(state: Plan['state']): string {
-  return state // draft, running, done, dropped
+  return esc(state) // draft, running, done, dropped
 }
 
 /** Render a front row with its demands and plans. */
@@ -200,10 +200,12 @@ function backlogHtml(backlog: PanelView['backlog']): string {
   let html = '<h3>Backlog</h3>'
   for (const b of backlog) {
     const stateText = b.state === 'new' ? 'new' : 'seen'
+    const staleNote = b.stale ? ' <span class="stale-note">being written</span>' : ''
     html += `<div class="backlog-item">
 <span>${esc(b.label)}</span>
 <span class="state-mark">${stateText}</span>
 ${b.link ? `<span class="backlog-link">${esc(b.link)}</span>` : ''}
+${staleNote}
 </div>`
   }
   return html
@@ -245,13 +247,16 @@ function priorityHtml(
 </span>`
       : ''
 
+    const staleNote = row.stale ? ' <span class="stale-note">being written</span>' : ''
+
     html += `<li>
 <span>${esc(row.title)}</span>
 <span class="state-mark">${esc(stateText)}</span>
 ${buttons}
+${staleNote}
 </li>`
   }
-  html += '</ol><div class="priority-message" id="priorityMsg"></div>'
+  html += `</ol><div class="priority-message" id="priorityMsg-${esc(initiativeId)}"></div>`
   return html
 }
 

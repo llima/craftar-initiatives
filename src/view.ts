@@ -5,8 +5,8 @@ import type { Folder, Initiative, Front, Demand, Plan, Backlog, Priority, Unread
 export type Ref = `demands/${string}` | `backlog/${string}`
 
 export type PriorityRow =
-  | { ref: Ref; kind: 'demand'; id: string; title: string; state: string; movable: boolean; via?: string }
-  | { ref: Ref; kind: 'backlog'; id: string; title: string; state: 'new' | 'seen'; movable: true }
+  | { ref: Ref; kind: 'demand'; id: string; title: string; state: string; movable: boolean; stale: boolean; via?: string }
+  | { ref: Ref; kind: 'backlog'; id: string; title: string; state: 'new' | 'seen'; movable: true; stale: boolean }
   | { ref: Ref; kind: 'gone'; id: string; movable: false }
 
 export type View = {
@@ -336,6 +336,7 @@ function buildPriority(
           title: demand.title,
           state: demand.state,
           movable: demand.state !== 'done' && demand.state !== 'dropped',
+          stale: demand.stale,
         })
       } else {
         // Demand does not exist: gone row
@@ -359,6 +360,7 @@ function buildPriority(
           title: backlogLabel(backlogItem),
           state: backlogItem.state,
           movable: true,
+          stale: backlogItem.stale,
         })
       } else {
         // Backlog item does not exist: triaged, expand to demands with this `from`
@@ -395,6 +397,7 @@ function buildPriority(
               title: demand.title,
               state: demand.state,
               movable: demand.state !== 'done' && demand.state !== 'dropped',
+              stale: demand.stale,
               via: fromKey,
             })
           }
@@ -447,6 +450,7 @@ function buildPriority(
         title: backlogLabel(b),
         state: b.state,
         movable: true,
+        stale: b.stale,
       })
     } else {
       // Demand
@@ -458,6 +462,7 @@ function buildPriority(
         title: d.title,
         state: d.state,
         movable: d.state !== 'done' && d.state !== 'dropped',
+        stale: d.stale,
       })
     }
   }
