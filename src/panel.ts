@@ -1,1 +1,272 @@
-document.body.textContent = 'Craftar Initiatives'
+// Craftar Initiatives panel entry: Orca builds a page around this module and only imports it,
+// with the global `orca` (OrcaFrameApi) already defined. The panel starts at its top level.
+// It reaches no network and stores nothing. No em dash or en dash anywhere.
+
+import { PANEL_CSS, shellHtml, noneHtml, errorHtml, viewHtml, esc } from './panel-view'
+import type { PanelAnswer, PanelOkAnswer, PanelView } from './panel-view'
+
+declare const orca: {
+  plugin: {
+    request: (name: string, input: unknown) => Promise<unknown>
+    on: (event: string, handler: () => void) => () => void
+  }
+}
+
+// Inject CSS
+const style = document.createElement('style')
+style.textContent = PANEL_CSS
+document.head.appendChild(style)
+
+// State
+let currentAnswer: PanelAnswer | null = null
+let reading = false
+let refreshTimer: ReturnType<typeof setTimeout> | null = null
+let answerSeq = 0
+
+// Form state per initiative: keyed by initiative id
+const formState: Map<string, { text: string; link: string }> = new Map()
+const savePending: Set<string> = new Set()
+
+// Draw shell once
+const worktreeName = '' // Will be updated on first read
+document.body.innerHTML = shellHtml(null)
+
+const content = document.getElementById('content')!
+const readAgainBtn = document.getElementById('readAgain') as HTMLButtonElement
+
+/** Schedule the next refresh timer. */
+function scheduleRefresh(seconds: number): void {
+  if (refreshTimer !== null) {
+    clearTimeout(refreshTimer)
+    refreshTimer = null
+  }
+  // Guard against undefined document (happens in tests after teardown)
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible') return
+
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null
+    void read()
+  }, seconds * 1000)
+}
+
+/** Read from the worker. */
+async function read(): Promise<void> {
+  if (reading) return
+  reading = true
+
+  const mySeq = ++answerSeq
+  try {
+    const answer = (await orca.plugin.request('ini.read', {})) as PanelAnswer
+    // Only use this answer if it's the latest
+    if (mySeq < answerSeq) return
+    currentAnswer = answer
+    draw()
+    scheduleRefresh(answer.refreshSeconds)
+  } catch (e) {
+    if (mySeq < answerSeq) return
+    // On error, keep the current answer but show error
+    currentAnswer = {
+      state: 'error',
+      refreshSeconds: 20,
+      message: e instanceof Error ? e.message : 'Could not read.',
+    }
+    draw()
+    scheduleRefresh(20)
+  } finally {
+    reading = false
+  }
+}
+
+/** Update the shell header with worktree name. */
+function updateShell(): void {
+  if (!currentAnswer) return
+  const wt = 'worktree' in currentAnswer ? currentAnswer.worktree : null
+  document.body.innerHTML = shellHtml(wt)
+  // Re-get content element after innerHTML change
+}
+
+/** Get current form values for an initiative. */
+function getFormState(initiativeId: string): { text: string; link: string } {
+  return formState.get(initiativeId) ?? { text: '', link: '' }
+}
+
+/** Draw the content based on current answer. */
+function draw(): void {
+  if (!currentAnswer) {
+    content.innerHTML = ''
+    return
+  }
+
+  // Update shell with worktree name if changed
+  const wt = 'worktree' in currentAnswer ? currentAnswer.worktree : null
+  try {
+    const headerEl = document.querySelector('h1')
+    if (headerEl) {
+      const wtSpan = wt ? `<span class="worktree-name">${esc(wt)}</span>` : ''
+      headerEl.innerHTML = `Craftar Initiatives${wtSpan}`
+    }
+  } catch {
+    // Document may not be available in tests after teardown
+  }
+
+  if (currentAnswer.state === 'none') {
+    content.innerHTML = noneHtml(currentAnswer)
+    return
+  }
+
+  if (currentAnswer.state === 'error') {
+    content.innerHTML = errorHtml(currentAnswer)
+    return
+  }
+
+  // state: 'ok'
+  const html = viewHtml(currentAnswer)
+  content.innerHTML = html
+
+  // Restore form values and attach handlers
+  for (const view of currentAnswer.views) {
+    if (!view.ok) continue
+    setupForm(view, currentAnswer)
+    setupPriority(view, currentAnswer)
+  }
+}
+
+/** Set up form handlers for a view. */
+function setupForm(view: PanelView, answer: PanelOkAnswer): void {
+  const section = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
+  if (!section) return
+
+  const textarea = section.querySelector('textarea') as HTMLTextAreaElement | null
+  const linkInput = section.querySelector('input[type="url"]') as HTMLInputElement | null
+  const saveBtn = section.querySelector('[data-save]') as HTMLButtonElement | null
+  const saveMsg = document.getElementById(`saveMsg-${view.id}`)
+
+  if (!textarea || !linkInput || !saveBtn) return
+
+  // Restore form state
+  const state = getFormState(view.id)
+  textarea.value = state.text
+  linkInput.value = state.link
+
+  // Track form changes
+  textarea.addEventListener('input', () => {
+    formState.set(view.id, { text: textarea.value, link: linkInput.value })
+  })
+  linkInput.addEventListener('input', () => {
+    formState.set(view.id, { text: textarea.value, link: linkInput.value })
+  })
+
+  // Save handler
+  saveBtn.addEventListener('click', async () => {
+    if (savePending.has(view.id)) return
+    if (saveBtn.disabled) return
+
+    const text = textarea.value.trim()
+    const link = linkInput.value.trim()
+
+    if (!text) {
+      if (saveMsg) saveMsg.textContent = 'Text is required.'
+      return
+    }
+
+    savePending.add(view.id)
+    saveBtn.disabled = true
+    if (saveMsg) saveMsg.textContent = ''
+
+    try {
+      const input: { initiative: string; text: string; link?: string } = {
+        initiative: view.id,
+        text,
+      }
+      if (link) input.link = link
+
+      const result = (await orca.plugin.request('ini.backlog.add', input)) as {
+        ok: boolean
+        message?: string
+      }
+
+      if (result.ok) {
+        // Clear form and show success
+        textarea.value = ''
+        linkInput.value = ''
+        formState.set(view.id, { text: '', link: '' })
+        if (saveMsg) saveMsg.textContent = 'Saved.'
+        // Read again to get updated view
+        void read()
+      } else {
+        if (saveMsg) saveMsg.textContent = result.message ?? 'Could not save.'
+      }
+    } catch (e) {
+      if (saveMsg) saveMsg.textContent = e instanceof Error ? e.message : 'Could not save.'
+    } finally {
+      savePending.delete(view.id)
+      saveBtn.disabled = view.writable !== true
+    }
+  })
+}
+
+/** Set up priority move handlers for a view. */
+function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
+  const section = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
+  if (!section) return
+
+  const priorityMsg = document.getElementById('priorityMsg')
+  const moveButtons = section.querySelectorAll('[data-move]')
+
+  for (const btn of moveButtons) {
+    const button = btn as HTMLButtonElement
+    button.addEventListener('click', async () => {
+      if (button.disabled) return
+
+      const ref = button.dataset.ref
+      const how = button.dataset.move as 'up' | 'down' | 'first'
+      const initiative = button.dataset.initiative
+
+      if (!ref || !how || !initiative) return
+
+      try {
+        const result = (await orca.plugin.request('ini.priority.move', {
+          initiative,
+          ref,
+          how,
+          shown: view.priorityText,
+        })) as { ok: boolean; message?: string }
+
+        if (priorityMsg) {
+          priorityMsg.textContent = result.message ?? ''
+        }
+        // Read again to get updated view
+        void read()
+      } catch (e) {
+        if (priorityMsg) {
+          priorityMsg.textContent = e instanceof Error ? e.message : 'Could not move.'
+        }
+      }
+    })
+  }
+}
+
+// Read again button
+readAgainBtn.addEventListener('click', () => {
+  void read()
+})
+
+// Listen for workspace changes
+orca.plugin.on('workspace.changed', () => {
+  void read()
+})
+
+// Handle visibility changes for refresh timer
+document.addEventListener('visibilitychange', () => {
+  // Guard against undefined document
+  if (typeof document === 'undefined') return
+  if (document.visibilityState === 'visible' && currentAnswer) {
+    scheduleRefresh(currentAnswer.refreshSeconds)
+  } else if (refreshTimer !== null) {
+    clearTimeout(refreshTimer)
+    refreshTimer = null
+  }
+})
+
+// Initial read
+void read()
