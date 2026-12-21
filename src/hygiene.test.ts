@@ -88,3 +88,85 @@ test('no relative import under src/ or test-support/ ends in .js or .ts', () => 
   }
   assert.deepEqual(offenders, [], 'no relative import should end in .js or .ts')
 })
+
+// Hygiene test: pin that only the two write files touch the disk (Spec 66, section 8)
+test('write operations appear only in src/backlog.ts and src/priority.ts', () => {
+  const srcFiles = files(join(ROOT, 'src'))
+    .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f))
+
+  // Patterns that indicate disk writes (function calls, not comments)
+  // Match function call syntax: name( or import of these functions
+  const writePatterns =
+    /writeFileSync\(|writeFile\(|appendFile\(|createWriteStream\(|linkSync\(|renameSync\(|unlinkSync\(|rmSync\(|rmdirSync\(|mkdirSync\(|copyFile\(|symlinkSync\(|truncateSync\(|truncate\(|,\s*['"]w['"]\s*[,)]|,\s*['"]a['"]\s*[,)]|flag:\s*['"]w['"]/
+
+  const allowedFiles = new Set([
+    join(ROOT, 'src/backlog.ts'),
+    join(ROOT, 'src/priority.ts'),
+  ])
+
+  const offenders: string[] = []
+  for (const f of srcFiles) {
+    if (allowedFiles.has(f)) continue
+    const content = readFileSync(f, 'utf8')
+    if (writePatterns.test(content)) {
+      offenders.push(relative(ROOT, f))
+    }
+  }
+
+  assert.deepEqual(offenders, [], 'only src/backlog.ts and src/priority.ts may contain write patterns')
+})
+
+test('writeFileSync in src/backlog.ts and src/priority.ts always uses flag wx', () => {
+  const writeFiles = [
+    join(ROOT, 'src/backlog.ts'),
+    join(ROOT, 'src/priority.ts'),
+  ]
+
+  for (const f of writeFiles) {
+    if (!existsSync(f)) continue
+    const content = readFileSync(f, 'utf8')
+    // Find all writeFileSync( calls and check each contains flag: 'wx'
+    const calls = content.match(/writeFileSync\([^)]+\)/g) || []
+    for (const call of calls) {
+      assert(
+        /flag:\s*['"]wx['"]/.test(call),
+        `${relative(ROOT, f)}: writeFileSync call must use flag: 'wx': ${call}`
+      )
+    }
+  }
+})
+
+test('mkdirSync appears once only in src/backlog.ts without recursive', () => {
+  const backlogFile = join(ROOT, 'src/backlog.ts')
+  const priorityFile = join(ROOT, 'src/priority.ts')
+
+  // Check src/backlog.ts has exactly one mkdirSync and it does not use recursive
+  const backlogContent = readFileSync(backlogFile, 'utf8')
+  const mkdirCalls = backlogContent.match(/mkdirSync\(/g) || []
+  assert.equal(mkdirCalls.length, 1, 'src/backlog.ts should have exactly one mkdirSync call')
+  assert(!backlogContent.includes('mkdirSync') || !backlogContent.match(/mkdirSync\([^)]*recursive/), 
+    'mkdirSync in src/backlog.ts should not use recursive')
+
+  // Check src/priority.ts has no mkdirSync
+  const priorityContent = readFileSync(priorityFile, 'utf8')
+  assert(!priorityContent.includes('mkdirSync'), 'src/priority.ts should not contain mkdirSync')
+})
+
+test('rmSync, rmdirSync, symlink, truncate, appendFile appear nowhere in write files', () => {
+  const writeFiles = [
+    join(ROOT, 'src/backlog.ts'),
+    join(ROOT, 'src/priority.ts'),
+  ]
+
+  const forbidden = /rmSync|rmdirSync|symlink|truncate|appendFile/
+
+  for (const f of writeFiles) {
+    if (!existsSync(f)) continue
+    const content = readFileSync(f, 'utf8')
+    assert.doesNotMatch(
+      content,
+      forbidden,
+      `${relative(ROOT, f)} should not contain rmSync, rmdirSync, symlink, truncate, or appendFile`
+    )
+  }
+})
