@@ -10,7 +10,7 @@ test('manifestVersion, id, name, version, license, execution, pluginApi, main', 
   assert.equal(manifest.manifestVersion, 2)
   assert.equal(manifest.id, 'craftar-initiatives')
   assert.equal(manifest.name, 'Craftar Initiatives')
-  assert.equal(manifest.version, '0.1.0')
+  assert.equal(manifest.version, '0.1.1')
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.execution, 'trusted-worker')
   assert.equal(manifest.pluginApi, 1)
@@ -37,14 +37,15 @@ test('capabilities deep equal the two required ones', () => {
   ])
 })
 
-test('contributes.panels deep equal one panel with an SVG icon path', () => {
+// The panel icon: logo's squares as list bullets (three squares left, three bars right)
+const PANEL_ICON_PATH = 'M2.2 2h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2zM2.2 9h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2zM2.2 16h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2zM11 4h11a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1zM11 11h11a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1zM11 18h7a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-7a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1z'
+
+test('contributes.panels deep equal one panel with the logo squares icon', () => {
   assert.equal(manifest.contributes.panels.length, 1)
   const panel = manifest.contributes.panels[0]
+  assert.deepEqual(panel.icon, { path: PANEL_ICON_PATH, mode: 'fill' })
   assert.equal(panel.id, 'initiatives')
   assert.equal(panel.title, 'Craftar Initiatives')
-  assert.equal(typeof panel.icon.path, 'string')
-  assert.ok(panel.icon.path.length > 0, 'icon path is not empty')
-  assert.match(panel.icon.path, /^M[0-9 .,MLHVZmlhvz-]+$/, 'icon path is a valid SVG path data string')
   assert.equal(panel.entry, 'src/panel.ts')
   assert.equal(panel.ui, 'html')
 })
@@ -97,8 +98,47 @@ test('description is at most 300 characters and contains backlog/, backlog and p
   assert.ok(manifest.description.includes('priority.md'), 'description should contain "priority.md"')
 })
 
-test('no top level icon, cover, screenshots fields', () => {
-  assert.equal(manifest.icon, undefined)
+test('manifest.icon is assets/icon.png, cover and screenshots are undefined, the PNG exists and is 256x256', () => {
+  assert.equal(manifest.icon, 'assets/icon.png')
   assert.equal(manifest.cover, undefined)
   assert.equal(manifest.screenshots, undefined)
+
+  // Read the PNG file and verify signature and dimensions
+  const pngPath = join(ROOT, 'assets/icon.png')
+  const pngData = readFileSync(pngPath)
+
+  // PNG signature: 89 50 4E 47 0D 0A 1A 0A
+  const pngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+  for (let i = 0; i < 8; i++) {
+    assert.equal(pngData[i], pngSignature[i], `PNG signature byte ${i} matches`)
+  }
+
+  assert.equal(pngData.subarray(12, 16).toString('latin1'), 'IHDR', 'first chunk is IHDR')
+  assert.equal(pngData[24], 8, 'bit depth is 8')
+  assert.equal(pngData[25], 6, 'colour type is 6 (RGBA)')
+
+  // IHDR width at byte offset 16, height at byte offset 20 (big endian uint32)
+  const width = pngData.readUInt32BE(16)
+  const height = pngData.readUInt32BE(20)
+  assert.equal(width, 256, 'PNG width is 256')
+  assert.equal(height, 256, 'PNG height is 256')
+})
+
+test('assets/icon.svg exists and contains the logo colours', () => {
+  const svgPath = join(ROOT, 'assets/icon.svg')
+  const svgContent = readFileSync(svgPath, 'utf8')
+  assert.ok(svgContent.includes('#E7ECF1'), 'SVG contains white colour #E7ECF1')
+  assert.ok(svgContent.includes('#E9915A'), 'SVG contains orange colour #E9915A')
+  assert.ok(svgContent.includes('#7FB4D6'), 'SVG contains blue colour #7FB4D6')
+
+  // The shapes of the store icon are the shapes of the tab icon, in document order
+  const logoFills = ['#E7ECF1', '#E9915A', '#7FB4D6', '#8A96A3']
+  const ds: string[] = []
+  for (const m of svgContent.matchAll(/<path\b[^>]*>/g)) {
+    const fill = /\bfill="([^"]*)"/.exec(m[0])?.[1]
+    const d = /\bd="([^"]*)"/.exec(m[0])?.[1]
+    if (fill && d !== undefined && logoFills.includes(fill)) ds.push(d)
+  }
+  assert.equal(ds.length, 4, 'four logo coloured paths')
+  assert.equal(ds.join(''), manifest.contributes.panels[0].icon.path)
 })

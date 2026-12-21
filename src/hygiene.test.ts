@@ -16,9 +16,9 @@ function files(dir: string): string[] {
   return out
 }
 
-test('no U+2013 or U+2014 in any .ts, .json, .md, .yml file or LICENSE of the repository', () => {
+test('no U+2013 or U+2014 in any .ts, .json, .md, .yml, .svg file or LICENSE of the repository', () => {
   const offenders = files(ROOT)
-    .filter((f) => /\.(ts|json|md|yml)$/.test(f) || f.endsWith('LICENSE'))
+    .filter((f) => /\.(ts|json|md|yml|svg)$/.test(f) || f.endsWith('LICENSE'))
     .filter((f) => !f.endsWith('package-lock.json'))
     .filter((f) => /[\u2013\u2014]/.test(readFileSync(f, 'utf8')))
     .map((f) => relative(ROOT, f))

@@ -38,6 +38,7 @@ header {
   border-bottom: 1px solid var(--ini-border);
   flex: none;
 }
+svg.logo { width: 20px; height: 20px; flex: none; }
 h1 {
   margin: 0;
   flex: 1 1 0;
