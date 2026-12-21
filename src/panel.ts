@@ -270,10 +270,16 @@ function setupForm(
         // Read again to get updated view
         void read()
       } else {
-        if (saveMsg) saveMsg.textContent = result.message ?? 'Could not save.'
+        const msg = result.message ?? 'Could not save.'
+        if (saveMsg) saveMsg.textContent = msg
+        // Store message for persistence across reads
+        saveMessages.set(view.id, msg)
       }
     } catch (e) {
-      if (saveMsg) saveMsg.textContent = e instanceof Error ? e.message : 'Could not save.'
+      const msg = e instanceof Error ? e.message : 'Could not save.'
+      if (saveMsg) saveMsg.textContent = msg
+      // Store message for persistence across reads
+      saveMessages.set(view.id, msg)
     } finally {
       savePending.delete(view.id)
       saveBtn.disabled = view.writable !== true && view.writable !== 'paused'
@@ -333,6 +339,8 @@ function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
         if (priorityMsg) {
           priorityMsg.textContent = msg
         }
+        // Store message for persistence across reads
+        priorityMessages.set(view.id, msg)
         // Re-enable buttons on error (read() will not be called)
         for (const b of moveButtons) {
           (b as HTMLButtonElement).disabled = false
