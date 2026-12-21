@@ -39,6 +39,12 @@ function minimalView(overrides: Partial<PanelView> = {}): PanelView {
   }
 }
 
+/** The same view under another title, so a read draws different content. */
+function retitled(view: PanelView, title: string): PanelView {
+  ;(view.initiative as { title: string }).title = title
+  return view
+}
+
 function okAnswer(views: PanelView[]): PanelOkAnswer {
   return {
     state: 'ok',
@@ -57,6 +63,7 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
   let contentAssignCount = 0
   let holdReads = false
   let resolvers: ((v: unknown) => void)[] = []
+  let saveReply: { ok: boolean; message?: string } | null = null
 
   await withFrame(
     async (name, input) => {
@@ -70,6 +77,7 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
         return answer
       }
       if (name === 'ini.backlog.add') {
+        if (saveReply) return saveReply
         const inp = input as { initiative?: string; text?: string; link?: string }
         // Validate the input format
         if (inp.text === 'A new demand.' && inp.link === 'https://acme.example/n') {
@@ -77,6 +85,10 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
         }
         if (inp.text === 'No link test' && !('link' in inp)) {
           return { ok: true }
+        }
+        if (inp.text === 'Ship it.') {
+          const result = { ok: true }
+          return result
         }
         return { ok: false, message: 'Another save is running.' }
       }
@@ -102,6 +114,11 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
           set: (v: string) => {
             contentAssignCount++
             contentHtml = v
+            // A real redraw replaces the message elements: start them empty, the page must restore them
+            const m = byId('saveMsg-2026-12-21-acme-billing')
+            if (m) m.textContent = ''
+            const pm = byId('priorityMsg-2026-12-21-acme-billing')
+            if (pm) pm.textContent = ''
           },
         })
       }
@@ -189,41 +206,141 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
       const totalReads = asked.filter(([n]) => n === 'ini.read').length
       assert.equal(totalReads, 2, 'exactly one more ini.read follows after first completes')
 
-      // Test 11: Save button remains enabled for a paused initiative
-      // Switch to paused view and verify button is not disabled
+      // --- Save button test: type into textarea, click Save, verify request and message ---
+      // Clear form state by updating the view
+      // The queued read started while reads were held: release it, or the panel stays reading
       holdReads = false
-      resolvers = []
+      for (const r of resolvers.splice(0)) r(answer)
+      await settle()
+      await settle()
+      answer.views = [minimalView()]
+      postFrameEvent('workspace.changed')
+      await settle()
+      await settle()
+      await settle()
+
+
+      // Find the section and form elements
+      const section = content.querySelector('[data-initiative="2026-12-21-acme-billing"]')
+      assert.ok(section, 'section found')
+      const textarea = section!.querySelector('textarea')
+      assert.ok(textarea, 'textarea found')
+      const linkInput = section!.querySelector('input[type="url"]')
+      assert.ok(linkInput, 'link input found')
+      const saveBtn = section!.querySelector('[data-save]')
+      assert.ok(saveBtn, 'Save button found')
+
+      // Debug: check if saveBtn has click handlers
+
+      // Type into the textarea
+      textarea!.value = 'Ship it.'
+      // Trigger input event to update formState
+      if (textarea!.on['input']) {
+        for (const handler of textarea!.on['input']) {
+          handler({})
+        }
+      }
+
+      // Clear asked array; the read that follows the save draws a different answer
+      asked.length = 0
+      answer.views = [retitled(minimalView(), 'Acme Billing, after the save')]
+      const drawsBeforeSave = contentAssignCount
+
+      // Click the Save button
+      if (saveBtn!.on['click']) {
+        for (const handler of saveBtn!.on['click']) {
+          try {
+            await handler({})
+          } catch (e) {
+          }
+        }
+      }
+      // Need extra settles because the save handler fires `void read()` (not awaited)
+      await settle()
+      await settle()
+      await settle()
+      await settle()
+      await settle()
+
+      // Debug: log what requests were made
+
+      // Verify the ini.backlog.add request
+      const addRequests = asked.filter(([n]) => n === 'ini.backlog.add')
+      assert.equal(addRequests.length, 1, 'exactly one ini.backlog.add request')
+      const addRequest = addRequests[0][1] as { initiative?: string; text?: string; link?: string }
+      assert.equal(addRequest.initiative, '2026-12-21-acme-billing')
+      assert.equal(addRequest.text, 'Ship it.')
+
+      // Verify ini.read follows
+      const saveReadRequests = asked.filter(([n]) => n === 'ini.read')
+      assert.ok(saveReadRequests.length >= 1, 'ini.read follows after save')
+
+      assert.ok(contentAssignCount > drawsBeforeSave, 'the read after the save redrew the content')
+      // Verify save message shows "Saved." after that redraw
+      const saveMsg = byId('saveMsg-2026-12-21-acme-billing')
+      assert.ok(saveMsg, 'save message element found')
+      assert.equal(saveMsg.textContent, 'Saved.')
+
+      // --- Move button test: click second row's Up button ---
+      asked.length = 0
+      answer.views = [minimalView()]
+      postFrameEvent('workspace.changed')
+      await settle()
+      await settle()
+
+      // Find move buttons
+      const section2 = content.querySelector('[data-initiative="2026-12-21-acme-billing"]')
+      assert.ok(section2, 'section found for move test')
+      // The panel's own Up button of the second row, as the page attached its listener to it
+      const upBtn = section2!
+        .querySelectorAll('[data-move]')
+        .find((b) => b.dataset.move === 'up' && b.dataset.ref === 'demands/2-review')
+      assert.ok(upBtn, 'Up button of the second row found')
+      assert.ok(upBtn!.on['click']?.length, 'the panel listens to it')
+      for (const handler of upBtn!.on['click']) handler({})
+      await settle()
+      await settle()
+      await settle()
+
+      // Verify the ini.priority.move request
+      const moveRequests = asked.filter(([n]) => n === 'ini.priority.move')
+      assert.equal(moveRequests.length, 1, 'exactly one ini.priority.move request')
+      const moveRequest = moveRequests[0][1] as { initiative?: string; ref?: string; how?: string; shown?: string | null }
+      assert.equal(moveRequest.ref, 'demands/2-review')
+      assert.equal(moveRequest.how, 'up')
+      assert.equal(moveRequest.shown, minimalView().priorityText)
+
+      // Verify ini.read follows
+      const moveReadRequests = asked.filter(([n]) => n === 'ini.read')
+      assert.ok(moveReadRequests.length >= 1, 'ini.read follows after move')
+
+      // --- A refused save in a paused initiative: the message survives a redraw, Save stays enabled ---
       answer.views = [minimalView({ writable: 'paused' })]
       postFrameEvent('workspace.changed')
       await settle()
       await settle()
+      saveReply = { ok: false, message: 'Not saved: X.' }
+      const section3 = content.querySelector('[data-initiative="2026-12-21-acme-billing"]')
+      const textarea3 = section3!.querySelector('textarea')!
+      const saveBtn3 = section3!.querySelector('[data-save]')!
+      textarea3.value = 'Refused text.'
+      for (const handler of textarea3.on['input'] ?? []) handler({})
+      asked.length = 0
+      for (const handler of saveBtn3.on['click'] ?? []) await handler({})
+      await settle()
+      await settle()
+      assert.equal(asked.filter(([n]) => n === 'ini.backlog.add').length, 1, 'the refused save was sent')
+      assert.equal(saveBtn3.disabled, false, 'Save stays enabled in a paused initiative after a refused save')
+      assert.equal(byId('saveMsg-2026-12-21-acme-billing').textContent, 'Not saved: X.')
 
-      // The Save button should not be disabled for a paused initiative
-      const pausedButtonPattern = /<button[^>]*data-save[^>]*>/
-      const pausedMatch = contentHtml.match(pausedButtonPattern)
-      assert.ok(pausedMatch, 'Save button found for paused initiative')
-      assert.ok(!pausedMatch[0].includes('disabled'), 'Save button is not disabled for paused initiative')
-
-      // Test 12: Move buttons are disabled after a successful move (before read fires)
-      // The panel.ts move handler disables all move buttons before making the request,
-      // then read() re-renders with the new view data. We verify this by checking:
-      // 1. Move buttons exist and are not disabled in the initial HTML
-      // 2. After a successful move, a read is triggered (documented behavior)
-      // Note: Due to test framework limitations, we cannot directly observe the
-      // button.disabled = true state during the async operation. The behavior is:
-      // - Move clicked -> all [data-move] buttons disabled
-      // - Request completes -> read() called -> new HTML rendered with fresh state
-      answer.views = [minimalView()]
-      holdReads = false
-      resolvers = []
+      // The following read draws a different answer: the refusal is still shown
+      answer.views = [retitled(minimalView({ writable: 'paused' }), 'Acme Billing, redrawn')]
+      const drawsBefore = contentAssignCount
       postFrameEvent('workspace.changed')
       await settle()
       await settle()
-
-      // Verify move buttons exist in the rendered HTML
-      const moveButtonPattern = /<button[^>]*data-move="[^"]*"[^>]*>/g
-      const moveMatches = contentHtml.match(moveButtonPattern)
-      assert.ok(moveMatches && moveMatches.length >= 3, 'Move buttons exist for 3-item priority list')
+      assert.ok(contentAssignCount > drawsBefore, 'the read redrew the content')
+      assert.equal(byId('saveMsg-2026-12-21-acme-billing').textContent, 'Not saved: X.')
     }
   )
 })

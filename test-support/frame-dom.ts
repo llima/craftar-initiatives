@@ -24,6 +24,9 @@ export class El {
   onclick: (() => void) | null = null
   classList = { add: () => {}, remove: () => {}, toggle: () => false, contains: () => false }
   on: Record<string, ((e: unknown) => void)[]> = {}
+  // Cache for child elements queried with querySelector
+  private childCache: Map<string, El> = new Map()
+  private allCache: Map<string, El[]> = new Map()
   get firstChild(): El | null {
     return this.kids[0] ?? null
   }
@@ -85,20 +88,44 @@ export class El {
     return new El()
   }
   querySelector(selector: string): El | null {
+    // Check cache first
+    const key = `${selector}\0${this.innerHTML}`
+    if (this.childCache.has(key)) {
+      return this.childCache.get(key)!
+    }
+
     // Basic selector support for id and data-* attributes
     const idMatch = selector.match(/^#(.+)$/)
     if (idMatch && this.innerHTML.includes(`id="${idMatch[1]}"`)) {
       const el = new El()
       el.id = idMatch[1]
+      el.innerHTML = this.innerHTML  // Pass down innerHTML for nested queries
+      this.childCache.set(key, el)
       return el
     }
-    const dataMatch = selector.match(/^\[data-(\w+)="([^"]*)"\]$/)
+    // Support [data-name="value"] or [data-name] (without value)
+    const dataMatch = selector.match(/^\[data-(\w+)(?:="([^"]*)")?\]$/)
     if (dataMatch) {
       const [, name, value] = dataMatch
-      if (this.innerHTML.includes(`data-${name}="${value}"`)) {
-        const el = new El()
-        el.dataset[name] = value
-        return el
+      if (value !== undefined) {
+        // Attribute with value
+        if (this.innerHTML.includes(`data-${name}="${value}"`)) {
+          const el = new El()
+          el.dataset[name] = value
+          el.innerHTML = this.innerHTML  // Pass down innerHTML for nested queries
+          this.childCache.set(key, el)
+          return el
+        }
+      } else {
+        // Attribute without value
+        const pattern = new RegExp(`data-${name}(?:="[^"]*"|\\s|>)`)
+        if (pattern.test(this.innerHTML)) {
+          const el = new El()
+          el.dataset[name] = ''
+          el.innerHTML = this.innerHTML
+          this.childCache.set(key, el)
+          return el
+        }
       }
     }
     // Support for tag names and attribute selectors
@@ -113,6 +140,8 @@ export class El {
         if (attr.startsWith('data-')) {
           el.dataset[attr.slice(5)] = attrValue || ''
         }
+        el.innerHTML = this.innerHTML
+        this.childCache.set(key, el)
         return el
       }
     }
@@ -121,6 +150,8 @@ export class El {
       if (this.innerHTML.includes('<textarea')) {
         const el = new El()
         el.tagName = 'TEXTAREA'
+        el.innerHTML = this.innerHTML
+        this.childCache.set(key, el)
         return el
       }
     }
@@ -129,24 +160,30 @@ export class El {
         const el = new El()
         el.tagName = 'INPUT'
         el.type = 'url'
+        el.innerHTML = this.innerHTML
+        this.childCache.set(key, el)
         return el
       }
     }
     return null
   }
   querySelectorAll(selector: string): El[] {
-    const els: El[] = []
-    // Basic support for [data-*] selectors
+    // [data-name]: one element per tag carrying it, with every data-* attribute of that tag,
+    // the same elements for the same HTML, so a test reaches the listeners the page attached
     const dataMatch = selector.match(/^\[data-(\w+)\]$/)
-    if (dataMatch) {
-      const name = dataMatch[1]
-      const regex = new RegExp(`data-${name}="([^"]*)"`, 'g')
-      for (const match of this.innerHTML.matchAll(regex)) {
-        const el = new El()
-        el.dataset[name] = match[1]
-        els.push(el)
-      }
+    if (!dataMatch) return []
+    const key = `all:${selector}\0${this.innerHTML}`
+    const cached = this.allCache.get(key)
+    if (cached) return cached
+    const els: El[] = []
+    for (const tag of this.innerHTML.matchAll(new RegExp(`<(\\w+)[^>]*\\sdata-${dataMatch[1]}(?:="[^"]*")?[^>]*>`, 'g'))) {
+      const el = new El()
+      el.tagName = tag[1].toUpperCase()
+      for (const [, name, value] of tag[0].matchAll(/data-(\w+)="([^"]*)"/g)) el.dataset[name] = value
+      el.disabled = /\sdisabled[\s>]/.test(tag[0])
+      els.push(el)
     }
+    this.allCache.set(key, els)
     return els
   }
   getBoundingClientRect() {
@@ -190,9 +227,10 @@ export async function withFrame(
   const pluginOn: OrcaOn = []
   // Handlers registered with orca.on (frame events from Orca)
   const frameOn: OrcaOn = []
-
   const getElementById = (id: string): El | null => {
-    if (!body.innerHTML.includes(`id="${id}"`)) return null
+    // The panel draws into #content, so an id may live in the shell or in the content drawn
+    const html = body.innerHTML + (found.get('content')?.innerHTML ?? '')
+    if (!html.includes(`id="${id}"`)) return null
     if (!found.has(id)) {
       const el = new El()
       el.id = id
