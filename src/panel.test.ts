@@ -65,6 +65,8 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
   let resolvers: ((v: unknown) => void)[] = []
   let saveReply: { ok: boolean; message?: string } | null = null
   let moveReply: { ok: boolean; message?: string } = { ok: true }
+  let holdMove = false
+  let releaseMove: (() => void) | null = null
 
   await withFrame(
     async (name, input) => {
@@ -94,6 +96,7 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
         return { ok: false, message: 'Another save is running.' }
       }
       if (name === 'ini.priority.move') {
+        if (holdMove) return new Promise((resolve) => { releaseMove = () => resolve(moveReply) })
         return moveReply
       }
       return { ok: true }
@@ -327,6 +330,45 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
         .find((b) => b.dataset.move === 'up' && b.dataset.ref === 'demands/2-review')
       assert.equal(upAgain?.disabled, false, 'the move buttons are enabled again after a refused move')
       assert.equal(byId('priorityMsg-2026-12-21-acme-billing').textContent, 'Another save is running.')
+
+      // --- A move still running when a read redraws: the redrawn buttons wait too ---
+      const upOf = () =>
+        content
+          .querySelector('[data-initiative="2026-12-21-acme-billing"]')!
+          .querySelectorAll('[data-move]')
+          .find((b) => b.dataset.move === 'up' && b.dataset.ref === 'demands/2-review')!
+      // Text typed before the move must survive the redraw that follows it
+      const box = content.querySelector('[data-initiative="2026-12-21-acme-billing"]')!.querySelector('textarea')!
+      box.value = 'Half typed.'
+      for (const handler of box.on['input'] ?? []) handler({})
+      moveReply = { ok: true }
+      holdMove = true
+      asked.length = 0
+      for (const handler of upOf().on['click']) handler({})
+      await settle()
+      // A read lands with a different answer while the move is held, and redraws
+      answer.views = [retitled(minimalView(), 'Acme Billing, during the move')]
+      postFrameEvent('workspace.changed')
+      await settle()
+      await settle()
+      const redrawnUp = upOf()
+      assert.equal(redrawnUp.disabled, true, 'a button drawn while the move runs is disabled')
+      // Even a press that reaches it sends nothing more
+      redrawnUp.disabled = false
+      for (const handler of redrawnUp.on['click']) handler({})
+      await settle()
+      assert.equal(asked.filter(([n]) => n === 'ini.priority.move').length, 1, 'one move while one runs')
+      holdMove = false
+      releaseMove!()
+      await settle()
+      await settle()
+      await settle()
+      const boxAfter = content.querySelector('[data-initiative="2026-12-21-acme-billing"]')!.querySelector('textarea')!
+      assert.equal(boxAfter.value, 'Half typed.', 'typed text survives the redraw after a move')
+      assert.equal(upOf().disabled, false, 'the buttons come back once the move ends')
+      // Leave the box empty for what follows
+      boxAfter.value = ''
+      for (const handler of boxAfter.on['input'] ?? []) handler({})
 
       // --- A refused save in a paused initiative: the message survives a redraw, Save stays enabled ---
       answer.views = [minimalView({ writable: 'paused' })]
