@@ -230,14 +230,14 @@ export default function activate(orca: OrcaWorkerApi): void {
           }
 
           const view = views[0]
+          if (view.writable === 'unreadable') {
+            return { ok: false, message: 'Not saved: initiative.md cannot be read now.' }
+          }
           if (view.writable === 'closing') {
             return { ok: false, message: 'This initiative is closing: new items go to the next initiative.' }
           }
           if (view.writable === 'newer schema') {
             return { ok: false, message: 'This initiative needs a newer Craftar Initiatives.' }
-          }
-          if (view.writable === 'unreadable') {
-            return { ok: false, message: 'This initiative cannot be read right now.' }
           }
 
           // Create backlog item
@@ -300,14 +300,14 @@ export default function activate(orca: OrcaWorkerApi): void {
 
           // Check priorityWritable
           if (!view.priorityWritable) {
+            if (view.writable === 'unreadable') {
+              return { ok: false, message: 'Not saved: initiative.md cannot be read now.' }
+            }
             if (view.writable === 'closing') {
               return { ok: false, message: 'This initiative is closing: new items go to the next initiative.' }
             }
             if (view.writable === 'newer schema') {
               return { ok: false, message: 'This initiative needs a newer Craftar Initiatives.' }
-            }
-            if (view.writable === 'unreadable') {
-              return { ok: false, message: 'This initiative cannot be read right now.' }
             }
             return { ok: false, message: 'The order cannot be changed here.' }
           }

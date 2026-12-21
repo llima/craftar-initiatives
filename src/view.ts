@@ -106,6 +106,9 @@ function computeWritable(folder: Folder): View['writable'] {
   if (!folder.ok) {
     return 'unreadable'
   }
+  if (folder.initiative.stale) {
+    return 'unreadable'
+  }
   if (folder.initiative.readOnly === 'newer schema') {
     return 'newer schema'
   }

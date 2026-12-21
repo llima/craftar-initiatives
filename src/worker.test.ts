@@ -754,3 +754,375 @@ test('no answer or log contains pasted text or link', async () => {
 
   await w.deactivate()
 })
+
+// Test 8: stale initiative (initiative.md unreadable) refuses writes
+test('ini.backlog.add with initiative.md over 256 KiB writes nothing', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // First do a read to populate known
+  await w.request('ini.read', {})
+
+  // Snapshot the backlog folder
+  const { readdirSync } = await import('node:fs')
+  const backlogBefore = readdirSync(join(initDir, 'backlog'))
+
+  // Replace initiative.md with a file over 256 KiB
+  writeFileSync(join(initDir, 'initiative.md'), 'x'.repeat(262145))
+
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: 'A new demand.',
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'Not saved: initiative.md cannot be read now.')
+
+  // Backlog folder unchanged
+  const backlogAfter = readdirSync(join(initDir, 'backlog'))
+  assert.deepEqual(backlogAfter, backlogBefore)
+
+  await w.deactivate()
+})
+
+test('ini.backlog.add with initiative.md as symlink writes nothing', { skip: process.platform === 'win32' }, async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // First do a read to populate known
+  await w.request('ini.read', {})
+
+  // Snapshot the backlog folder
+  const { readdirSync, symlinkSync, unlinkSync } = await import('node:fs')
+  const backlogBefore = readdirSync(join(initDir, 'backlog'))
+  const initMdPath = join(initDir, 'initiative.md')
+
+  // Replace initiative.md with a symlink
+  unlinkSync(initMdPath)
+  symlinkSync(join(initDir, 'fronts/1-module-a.md'), initMdPath)
+
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: 'A new demand.',
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'Not saved: initiative.md cannot be read now.')
+
+  // Backlog folder unchanged
+  const backlogAfter = readdirSync(join(initDir, 'backlog'))
+  assert.deepEqual(backlogAfter, backlogBefore)
+
+  await w.deactivate()
+})
+
+test('ini.priority.move with initiative.md over 256 KiB writes nothing', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // Read to get the priorityText
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priorityText: string | null }[])[0]
+  const shown = view.priorityText
+
+  // Snapshot priority.md
+  const priorityBefore = readFileSync(join(initDir, 'priority.md'), 'utf8')
+
+  // Replace initiative.md with a file over 256 KiB
+  writeFileSync(join(initDir, 'initiative.md'), 'x'.repeat(262145))
+
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing',
+    ref: 'demands/3-report',
+    how: 'first',
+    shown,
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'Not saved: initiative.md cannot be read now.')
+
+  // priority.md unchanged
+  const priorityAfter = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  assert.equal(priorityAfter, priorityBefore)
+
+  await w.deactivate()
+})
+
+test('ini.priority.move with initiative.md as symlink writes nothing', { skip: process.platform === 'win32' }, async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // Read to get the priorityText
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priorityText: string | null }[])[0]
+  const shown = view.priorityText
+
+  // Snapshot priority.md
+  const priorityBefore = readFileSync(join(initDir, 'priority.md'), 'utf8')
+
+  // Replace initiative.md with a symlink
+  const { symlinkSync, unlinkSync } = await import('node:fs')
+  const initMdPath = join(initDir, 'initiative.md')
+  unlinkSync(initMdPath)
+  symlinkSync(join(initDir, 'fronts/1-module-a.md'), initMdPath)
+
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing',
+    ref: 'demands/3-report',
+    how: 'first',
+    shown,
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'Not saved: initiative.md cannot be read now.')
+
+  // priority.md unchanged
+  const priorityAfter = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  assert.equal(priorityAfter, priorityBefore)
+
+  await w.deactivate()
+})
+
+test('ini.priority.move with closing initiative writes nothing', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // Read to get the priorityText
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priorityText: string | null }[])[0]
+  const shown = view.priorityText
+
+  // Snapshot priority.md
+  const priorityBefore = readFileSync(join(initDir, 'priority.md'), 'utf8')
+
+  // Set the initiative to closing
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    `---
+schema: 1
+kind: initiative
+title: The initiative of 21 December
+date: 2026-12-21
+state: closing
+run: 2026-12-21-acme-billing
+---
+Initiative body text.
+`
+  )
+
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing',
+    ref: 'demands/3-report',
+    how: 'first',
+    shown,
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This initiative is closing: new items go to the next initiative.')
+
+  // priority.md unchanged
+  const priorityAfter = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  assert.equal(priorityAfter, priorityBefore)
+
+  await w.deactivate()
+})
+
+test('ini.priority.move with schema 2 writes nothing', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // Read to get the priorityText
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priorityText: string | null }[])[0]
+  const shown = view.priorityText
+
+  // Snapshot priority.md
+  const priorityBefore = readFileSync(join(initDir, 'priority.md'), 'utf8')
+
+  // Set the initiative to schema 2
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    `---
+schema: 2
+kind: initiative
+title: The initiative of 21 December
+date: 2026-12-21
+state: open
+run: 2026-12-21-acme-billing
+---
+Initiative body text.
+`
+  )
+
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing',
+    ref: 'demands/3-report',
+    how: 'first',
+    shown,
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This initiative needs a newer Craftar Initiatives.')
+
+  // priority.md unchanged
+  const priorityAfter = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  assert.equal(priorityAfter, priorityBefore)
+
+  await w.deactivate()
+})
+
+test('ini.backlog.add with paused initiative succeeds', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+
+  // Use a different hex to avoid collision with existing backlog item
+  const addClock: Clock = {
+    now: () => new Date('2026-12-21T09:01:00.123Z'),
+    hex6: () => 'e1e2e3',
+  }
+  main.setClockForTests(addClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // First do a read to populate known
+  await w.request('ini.read', {})
+
+  // Set the initiative to paused
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    `---
+schema: 1
+kind: initiative
+title: The initiative of 21 December
+date: 2026-12-21
+state: paused
+run: 2026-12-21-acme-billing
+---
+Initiative body text.
+`
+  )
+
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: 'A new demand.',
+  })) as WriteAnswer
+
+  assert.deepEqual(answer, { ok: true, id: '20261221090100-e1e2e3' })
+
+  await w.deactivate()
+})
+
+test('ini.backlog.add in closing also asserts backlog listing unchanged', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // First do a read to populate known
+  await w.request('ini.read', {})
+
+  // Snapshot the backlog folder
+  const { readdirSync } = await import('node:fs')
+  const backlogBefore = readdirSync(join(initDir, 'backlog'))
+
+  // Set the initiative to closing
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    `---
+schema: 1
+kind: initiative
+title: The initiative of 21 December
+date: 2026-12-21
+state: closing
+run: 2026-12-21-acme-billing
+---
+Initiative body text.
+`
+  )
+
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: 'A new demand.',
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This initiative is closing: new items go to the next initiative.')
+
+  // Backlog folder unchanged
+  const backlogAfter = readdirSync(join(initDir, 'backlog'))
+  assert.deepEqual(backlogAfter, backlogBefore)
+
+  await w.deactivate()
+})
+
+test('ini.backlog.add in schema 2 also asserts backlog listing unchanged', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // First do a read to populate known
+  await w.request('ini.read', {})
+
+  // Snapshot the backlog folder
+  const { readdirSync } = await import('node:fs')
+  const backlogBefore = readdirSync(join(initDir, 'backlog'))
+
+  // Set the initiative to schema 2
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    `---
+schema: 2
+kind: initiative
+title: The initiative of 21 December
+date: 2026-12-21
+state: open
+run: 2026-12-21-acme-billing
+---
+Initiative body text.
+`
+  )
+
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: 'A new demand.',
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This initiative needs a newer Craftar Initiatives.')
+
+  // Backlog folder unchanged
+  const backlogAfter = readdirSync(join(initDir, 'backlog'))
+  assert.deepEqual(backlogAfter, backlogBefore)
+
+  await w.deactivate()
+})
