@@ -44,7 +44,6 @@ test('contributes.panels deep equal one panel with the logo squares icon', () =>
   assert.equal(manifest.contributes.panels.length, 1)
   const panel = manifest.contributes.panels[0]
   assert.deepEqual(panel.icon, { path: PANEL_ICON_PATH, mode: 'fill' })
-  assert.match(panel.icon.path, /^M[0-9 .,MLHVZAmlhvza-]+$/, 'icon path is a valid SVG path data string allowing arcs')
   assert.equal(panel.id, 'initiatives')
   assert.equal(panel.title, 'Craftar Initiatives')
   assert.equal(panel.entry, 'src/panel.ts')
@@ -114,6 +113,10 @@ test('manifest.icon is assets/icon.png, cover and screenshots are undefined, the
     assert.equal(pngData[i], pngSignature[i], `PNG signature byte ${i} matches`)
   }
 
+  assert.equal(pngData.subarray(12, 16).toString('latin1'), 'IHDR', 'first chunk is IHDR')
+  assert.equal(pngData[24], 8, 'bit depth is 8')
+  assert.equal(pngData[25], 6, 'colour type is 6 (RGBA)')
+
   // IHDR width at byte offset 16, height at byte offset 20 (big endian uint32)
   const width = pngData.readUInt32BE(16)
   const height = pngData.readUInt32BE(20)
@@ -127,4 +130,15 @@ test('assets/icon.svg exists and contains the logo colours', () => {
   assert.ok(svgContent.includes('#E7ECF1'), 'SVG contains white colour #E7ECF1')
   assert.ok(svgContent.includes('#E9915A'), 'SVG contains orange colour #E9915A')
   assert.ok(svgContent.includes('#7FB4D6'), 'SVG contains blue colour #7FB4D6')
+
+  // The shapes of the store icon are the shapes of the tab icon, in document order
+  const logoFills = ['#E7ECF1', '#E9915A', '#7FB4D6', '#8A96A3']
+  const ds: string[] = []
+  for (const m of svgContent.matchAll(/<path\b[^>]*>/g)) {
+    const fill = /\bfill="([^"]*)"/.exec(m[0])?.[1]
+    const d = /\bd="([^"]*)"/.exec(m[0])?.[1]
+    if (fill && d !== undefined && logoFills.includes(fill)) ds.push(d)
+  }
+  assert.equal(ds.length, 4, 'four logo coloured paths')
+  assert.equal(ds.join(''), manifest.contributes.panels[0].icon.path)
 })

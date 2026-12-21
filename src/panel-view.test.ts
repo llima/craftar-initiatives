@@ -8,6 +8,7 @@ import {
   noneHtml,
   errorHtml,
   PANEL_CSS,
+  LOGO_ICON,
   type PanelOkAnswer,
   type PanelView,
 } from './panel-view'
@@ -301,6 +302,8 @@ describe('CSS rules', () => {
   })
 })
 
+const EXPECTED_LOGO = '<svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="10" fill="#0A0E13"/><rect x="20.696" y="7.124" width="22.62" height="22.62" rx="3.393" fill="#E7ECF1"/><rect x="7.124" y="34.268" width="22.62" height="22.62" rx="3.393" fill="#E9915A"/><rect x="34.268" y="34.268" width="22.62" height="22.62" rx="3.393" fill="#7FB4D6"/></svg>'
+
 describe('shell and header', () => {
   test('shell has Craftar Initiatives header and Read again button', () => {
     const shell = shellHtml('acme-web')
@@ -312,6 +315,8 @@ describe('shell and header', () => {
   test('shell contains the logo SVG with correct attributes before h1', () => {
     const shell = shellHtml('acme-web')
     assert.ok(shell.includes('<svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'), 'logo SVG with correct attributes')
+    assert.equal(LOGO_ICON, EXPECTED_LOGO, 'the logo markup is exactly the chosen one')
+    assert.ok(shell.includes(LOGO_ICON), 'the shell holds the logo markup')
     const headerIdx = shell.indexOf('<header>')
     const logoIdx = shell.indexOf('class="logo"')
     const h1Idx = shell.indexOf('<h1>')
@@ -340,6 +345,7 @@ describe('shell and header', () => {
     const logoRuleEnd = PANEL_CSS.indexOf('}', logoRuleStart)
     const logoRule = PANEL_CSS.slice(logoRuleStart, logoRuleEnd + 1)
     assert.ok(logoRule.includes('width: 20px'), 'logo rule has width: 20px')
+    assert.ok(logoRule.includes('height: 20px'), 'logo rule has height: 20px')
     assert.ok(logoRule.includes('flex: none'), 'logo rule has flex: none')
   })
 })
