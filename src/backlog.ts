@@ -224,6 +224,10 @@ export function createBacklog(
   } catch (err: unknown) {
     const code = (err as NodeJS.ErrnoException).code
     if (code === 'EEXIST') {
+      // Distinguish temp file collision from target file collision
+      if (!tmpCreated) {
+        return { ok: false, message: 'Not saved: a temporary file is in the way; try again.' }
+      }
       return { ok: false, message: 'Not saved: an item with that name already exists.' }
     }
     return { ok: false, message: `Not saved: ${code || 'unknown error'}.` }

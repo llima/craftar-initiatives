@@ -344,3 +344,14 @@ test('createBacklog refuses when docs is a symlink', { skip: process.platform ==
   // No files created in the target
   assert(!existsSync(join(initDir, 'backlog')))
 })
+
+test('createBacklog with a leftover temporary file says it is in the way and writes nothing else', () => {
+  const dir = tempDir()
+  writeFileSync(join(dir, 'initiative.md'), '---\nschema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open\n---\n')
+  mkdirSync(join(dir, 'backlog'))
+  writeFileSync(join(dir, 'backlog', '.20261221090100-a3f9c2.tmp'), 'leftover')
+  const result = createBacklog(dir, 'Text.', undefined, fixedClock)
+  assert.deepEqual(result, { ok: false, message: 'Not saved: a temporary file is in the way; try again.' })
+  assert.deepEqual(readdirSync(join(dir, 'backlog')), ['.20261221090100-a3f9c2.tmp'])
+  assert.equal(readFileSync(join(dir, 'backlog', '.20261221090100-a3f9c2.tmp'), 'utf8'), 'leftover')
+})
