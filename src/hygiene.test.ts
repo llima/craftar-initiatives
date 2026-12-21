@@ -97,7 +97,7 @@ test('write operations appear only in src/backlog.ts and src/priority.ts', () =>
   // Patterns that indicate disk writes (function calls, not comments)
   // Match function call syntax: name( or import of these functions
   const writePatterns =
-    /writeFileSync\(|writeFile\(|appendFile\(|createWriteStream\(|linkSync\(|renameSync\(|unlinkSync\(|rmSync\(|rmdirSync\(|mkdirSync\(|copyFile\(|cpSync\(|symlinkSync\(|truncateSync\(|truncate\(|,\s*['"]w['"]\s*[,)]|,\s*['"]a['"]\s*[,)]|flag:\s*['"]w['"]/
+    /writeFileSync\(|writeFile\(|appendFile\(|createWriteStream\(|linkSync\(|renameSync\(|unlinkSync\(|unlink\(|rmSync\(|\brm\(|rmdirSync\(|mkdirSync\(|\bmkdir\(|copyFile\(|cpSync\(|symlinkSync\(|truncateSync\(|truncate\(|chmodSync\(|utimesSync\(|mkdtempSync\(|openSync\(|fs\.promises\.|,\s*['"]w['"]\s*[,)]|,\s*['"]a['"]\s*[,)]|flag:\s*['"]w['"]/
 
   const allowedFiles = new Set([
     join(ROOT, 'src/backlog.ts'),
@@ -222,10 +222,6 @@ test('link( and rename( patterns appear only in backlog.ts and priority.ts', () 
     join(ROOT, 'src/priority.ts'),
   ])
 
-  // Match link( or rename( but not linkSync( or renameSync( (which are covered elsewhere)
-  // The pattern matches: link( but not linkSync(
-  const forbidden = /(?<!Sync)\(link\(|(?<!Sync)rename\(/
-
   const offenders: string[] = []
   for (const f of srcFiles) {
     if (allowedFiles.has(f)) continue
@@ -243,61 +239,31 @@ test('link( and rename( patterns appear only in backlog.ts and priority.ts', () 
   assert.deepEqual(offenders, [], 'link( and rename( may appear only in src/backlog.ts and src/priority.ts')
 })
 
-// Pin that "Another save is running." cannot be reached: no await between writeLock = true and writeLock = false
-test('no await between writeLock = true and writeLock = false in src/worker.ts', () => {
-  const content = readFileSync(join(ROOT, 'src/worker.ts'), 'utf8')
-  
-  // Find all regions between writeLock = true and writeLock = false
-  // The pattern: after a line with writeLock = true, no line with await until writeLock = false
-  const lines = content.split('\n')
-  let inLock = false
-  const violations: string[] = []
-  
+// Pin that "Another save is running." cannot be reached: no await between writeLock = true and finally
+function awaitInsideLock(source: string): boolean {
+  const lines = source.split('\n')
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    if (line.includes('writeLock = true')) {
-      inLock = true
-    } else if (line.includes('writeLock = false')) {
-      inLock = false
-    } else if (inLock && /\bawait\b/.test(line)) {
-      // Check it's not in a comment
-      const trimmed = line.trim()
-      if (!trimmed.startsWith('//') && !trimmed.startsWith('*')) {
-        violations.push(`line ${i + 1}: ${line.trim()}`)
+    if (lines[i].includes('writeLock = true')) {
+      // Scan forward to the first line containing 'finally'
+      for (let j = i + 1; j < lines.length; j++) {
+        if (lines[j].includes('finally')) {
+          break
+        }
+        // Check if any line in between contains 'await' (not in a comment)
+        const trimmed = lines[j].trim()
+        if (!trimmed.startsWith('//') && !trimmed.startsWith('*') && /\bawait\b/.test(lines[j])) {
+          return true
+        }
       }
     }
   }
-  
-  assert.deepEqual(violations, [], 'no await between writeLock = true and writeLock = false')
+  return false
+}
+
+test('no await between writeLock = true and finally in src/worker.ts', () => {
+  assert.equal(awaitInsideLock(readFileSync(join(ROOT, 'src/worker.ts'), 'utf8')), false)
 })
 
-test('no await between writeLock = true and writeLock = false: catch sample with await', () => {
-  // This test shows the check can detect an await by testing an inline sample
-  const sampleWithAwait = `
-    writeLock = true
-    try {
-      const folder = readFolder(dir, cache)
-      await someAsyncOp()
-      return { ok: true }
-    } finally {
-      writeLock = false
-    }
-  `
-  const lines = sampleWithAwait.split('\n')
-  let inLock = false
-  const violations: string[] = []
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    if (line.includes('writeLock = true')) {
-      inLock = true
-    } else if (line.includes('writeLock = false')) {
-      inLock = false
-    } else if (inLock && /\bawait\b/.test(line)) {
-      const trimmed = line.trim()
-      if (!trimmed.startsWith('//') && !trimmed.startsWith('*')) {
-        violations.push(`line ${i + 1}: ${line.trim()}`)
-      }
-    }
-  }
-  assert.ok(violations.length > 0, 'sample with await should be detected')
+test('awaitInsideLock control: sample with await returns true', () => {
+  assert.equal(awaitInsideLock('writeLock = true\nif (x) { writeLock = false; return }\nawait y()\n} finally {\nwriteLock = false\n'), true)
 })
