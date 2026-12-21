@@ -1,0 +1,320 @@
+// Tests for panel-view.ts: pure functions for drawing the initiative panel.
+import { test, describe } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  esc,
+  shellHtml,
+  viewHtml,
+  noneHtml,
+  errorHtml,
+  PANEL_CSS,
+  type PanelOkAnswer,
+  type PanelView,
+} from './panel-view'
+
+// Helper: build a minimal ok view for testing
+function minimalView(overrides: Partial<PanelView> = {}): PanelView {
+  return {
+    id: '2026-12-21-acme-billing',
+    ok: true,
+    initiative: {
+      id: '2026-12-21-acme-billing',
+      schema: 1,
+      title: 'Acme Billing',
+      date: '2026-12-21',
+      state: 'open',
+      body: '',
+      stale: false,
+      readOnly: false,
+    },
+    matchedFront: null,
+    writable: true,
+    priorityWritable: true,
+    fronts: [],
+    noFront: [],
+    noDemand: [],
+    backlog: [],
+    priority: [],
+    unreadable: [],
+    priorityText: null,
+    ...overrides,
+  }
+}
+
+// Helper: build a minimal ok answer for testing
+function okAnswer(views: PanelView[]): PanelOkAnswer {
+  return {
+    state: 'ok',
+    worktree: 'acme-web',
+    refreshSeconds: 20,
+    views,
+  }
+}
+
+describe('escaping: XSS and special characters', () => {
+  test('a title <img src=x onerror=alert(1)> and a body, label, file name and link with special chars appear only escaped', () => {
+    const view = minimalView({
+      initiative: {
+        id: '2026-12-21-acme-billing',
+        schema: 1,
+        title: '<img src=x onerror=alert(1)>',
+        date: '2026-12-21',
+        state: 'open',
+        body: '',
+        stale: false,
+        readOnly: false,
+      },
+      backlog: [
+        {
+          id: 'b1',
+          state: 'new',
+          label: 'Test <script>alert(1)</script>',
+          link: 'https://acme.example/<test>&"test"',
+        },
+      ],
+      unreadable: [{ file: 'bad<file>.md', reason: 'not found' }],
+      priority: [
+        {
+          ref: 'backlog/b1',
+          kind: 'backlog',
+          id: 'b1',
+          title: "Test \"quotes\" & 'apostrophes'",
+          state: 'new',
+          movable: true,
+        },
+      ],
+    })
+    const answer = okAnswer([view])
+    const html = viewHtml(answer)
+
+    // Check that XSS payload is escaped
+    assert.ok(html.includes('&lt;img'), 'title XSS is escaped with &lt;')
+    assert.ok(!html.includes('<img src=x'), 'title XSS raw tag is absent')
+    assert.ok(html.includes('&lt;script&gt;'), 'script tag is escaped')
+    assert.ok(!html.includes('<script>'), 'script tag raw is absent')
+
+    // Check special chars in link (shown as text)
+    assert.ok(html.includes('&lt;test&gt;'), 'link < > are escaped')
+    assert.ok(html.includes('&amp;'), 'ampersand is escaped')
+    assert.ok(html.includes('&quot;'), 'quotes are escaped')
+
+    // Check file name escaping
+    assert.ok(html.includes('bad&lt;file&gt;.md'), 'file name is escaped')
+
+    // Check apostrophe escaping in priority title
+    assert.ok(html.includes('&#39;'), 'apostrophes are escaped')
+  })
+})
+
+describe('backlog links', () => {
+  test('a backlog link https://acme.example/x appears as text and the HTML holds no <a at all', () => {
+    const view = minimalView({
+      backlog: [
+        { id: 'b1', state: 'new', label: 'Test item', link: 'https://acme.example/x' },
+      ],
+    })
+    const html = viewHtml(okAnswer([view]))
+
+    // Link appears as text
+    assert.ok(html.includes('https://acme.example/x'), 'link text is present')
+    // No anchor element
+    assert.ok(!html.includes('<a'), 'no <a element')
+    assert.ok(!html.includes('href='), 'no href attribute')
+  })
+})
+
+describe('matched front and parallel', () => {
+  test('the matched front row has class matched and This worktree; two parallel fronts both show In parallel', () => {
+    const view = minimalView({
+      matchedFront: 'f1',
+      fronts: [
+        {
+          front: {
+            id: 'f1',
+            title: 'Front 1',
+            state: 'running',
+            work: ['acme-web'],
+            body: '',
+            stale: false,
+          },
+          matched: true,
+          parallel: true,
+          demands: [],
+        },
+        {
+          front: {
+            id: 'f2',
+            title: 'Front 2',
+            state: 'running',
+            work: ['acme-api'],
+            body: '',
+            stale: false,
+          },
+          matched: false,
+          parallel: true,
+          demands: [],
+        },
+      ],
+    })
+    const html = viewHtml(okAnswer([view]))
+
+    // Check matched class and badge
+    assert.ok(html.includes('class="front matched"') || html.includes('class="front-row matched"'), 'matched class present')
+    assert.ok(html.includes('This worktree'), 'This worktree badge present')
+
+    // Check both parallel fronts have In parallel
+    const parallelMatches = html.match(/In parallel/g)
+    assert.equal(parallelMatches?.length, 2, 'both fronts show In parallel')
+  })
+})
+
+describe('writable notes and disabled state', () => {
+  test('each writable value gives its exact note; with writable !== true the textarea, input and Save are disabled', () => {
+    // Test closing note
+    const closingView = minimalView({ writable: 'closing' })
+    const closingHtml = viewHtml(okAnswer([closingView]))
+    assert.ok(closingHtml.includes('Closing: new items go to the next initiative.'), 'closing note present')
+    assert.ok(closingHtml.includes('disabled'), 'form is disabled when closing')
+
+    // Test newer schema note
+    const newerSchemaView = minimalView({ writable: 'newer schema' })
+    const newerHtml = viewHtml(okAnswer([newerSchemaView]))
+    assert.ok(newerHtml.includes('Read only: this initiative needs a newer Craftar Initiatives.'), 'newer schema note present')
+
+    // Test unreadable note
+    const unreadableView = minimalView({ writable: 'unreadable' })
+    const unreadHtml = viewHtml(okAnswer([unreadableView]))
+    assert.ok(unreadHtml.includes('initiative.md cannot be read right now.'), 'unreadable note present')
+
+    // Test stale initiative note
+    const staleView = minimalView({
+      writable: true,
+      initiative: {
+        id: '2026-12-21-acme-billing',
+        schema: 1,
+        title: 'Acme Billing',
+        date: '2026-12-21',
+        state: 'open',
+        body: '',
+        stale: true,
+        readOnly: false,
+      },
+    })
+    const staleHtml = viewHtml(okAnswer([staleView]))
+    assert.ok(staleHtml.includes('Being written: showing the last good read.'), 'stale note present')
+
+    // Test writable: true has no disabled
+    const writableView = minimalView({ writable: true })
+    const writableHtml = viewHtml(okAnswer([writableView]))
+    // The textarea, input and Save should NOT have disabled when writable: true
+    const textareaMatch = writableHtml.match(/<textarea[^>]*>/g)
+    const inputMatch = writableHtml.match(/<input[^>]*type="url"[^>]*>/g)
+    const saveMatch = writableHtml.match(/<button[^>]*data-save[^>]*>/g)
+    assert.ok(textareaMatch && !textareaMatch[0].includes('disabled'), 'textarea not disabled when writable')
+    assert.ok(inputMatch && !inputMatch[0].includes('disabled'), 'input not disabled when writable')
+    assert.ok(saveMatch && !saveMatch[0].includes('disabled'), 'save button not disabled when writable')
+  })
+})
+
+describe('priority buttons', () => {
+  test('first movable row Up and First disabled, last Down disabled; all disabled when priorityWritable false; gone row shows gone: ref', () => {
+    const view = minimalView({
+      priorityWritable: true,
+      priority: [
+        { ref: 'demands/1-first', kind: 'demand', id: '1-first', title: 'First', state: 'queued', movable: true },
+        { ref: 'demands/2-middle', kind: 'demand', id: '2-middle', title: 'Middle', state: 'queued', movable: true },
+        { ref: 'demands/3-last', kind: 'demand', id: '3-last', title: 'Last', state: 'queued', movable: true },
+        { ref: 'demands/9-gone', kind: 'gone', id: '9-gone', movable: false },
+      ],
+    })
+    const html = viewHtml(okAnswer([view]))
+
+    // Check gone row
+    assert.ok(html.includes('gone: demands/9-gone'), 'gone row shows gone: ref')
+    // Gone row should have no buttons
+    assert.ok(!html.includes('data-ref="demands/9-gone"'), 'gone row has no move buttons')
+
+    // Check first row: Up and First disabled (match buttons by data-move and data-ref in any order)
+    const firstUpMatch = html.match(/<button[^>]*data-move="up"[^>]*data-ref="demands\/1-first"[^>]*>/g)
+    const firstFirstMatch = html.match(/<button[^>]*data-move="first"[^>]*data-ref="demands\/1-first"[^>]*>/g)
+    assert.ok(firstUpMatch && firstUpMatch[0].includes('disabled'), 'first row Up is disabled')
+    assert.ok(firstFirstMatch && firstFirstMatch[0].includes('disabled'), 'first row First is disabled')
+
+    // Check last row: Down disabled
+    const lastDownMatch = html.match(/<button[^>]*data-move="down"[^>]*data-ref="demands\/3-last"[^>]*>/g)
+    assert.ok(lastDownMatch && lastDownMatch[0].includes('disabled'), 'last row Down is disabled')
+
+    // Test priorityWritable: false disables all buttons
+    const noWriteView = minimalView({
+      priorityWritable: false,
+      priority: [
+        { ref: 'demands/1-first', kind: 'demand', id: '1-first', title: 'First', state: 'queued', movable: true },
+      ],
+    })
+    const noWriteHtml = viewHtml(okAnswer([noWriteView]))
+    const allMoveButtons = noWriteHtml.match(/<button[^>]*data-move[^>]*>/g) || []
+    assert.ok(allMoveButtons.length > 0, 'has move buttons')
+    for (const btn of allMoveButtons) {
+      assert.ok(btn.includes('disabled'), 'all move buttons disabled when priorityWritable false')
+    }
+  })
+
+  test('data-ref values are escaped', () => {
+    const view = minimalView({
+      priorityWritable: true,
+      priority: [
+        { ref: 'demands/test-with-"quotes"' as `demands/${string}`, kind: 'demand', id: 'test-with-"quotes"', title: 'Test', state: 'queued', movable: true },
+      ],
+    })
+    const html = viewHtml(okAnswer([view]))
+    // The ref should be escaped
+    assert.ok(html.includes('&quot;'), 'ref with quotes is escaped')
+    assert.ok(!html.includes('data-ref="demands/test-with-"'), 'raw quotes in ref are not present')
+  })
+})
+
+describe('state none and error', () => {
+  test('state: none and state: error draw their message', () => {
+    const noneHtmlResult = noneHtml({ state: 'none', worktree: 'acme-web', refreshSeconds: 20, message: 'No workspace in focus.' })
+    assert.ok(noneHtmlResult.includes('No workspace in focus.'), 'none message shown')
+
+    const errorHtmlResult = errorHtml({ state: 'error', refreshSeconds: 20, message: 'Could not read the workspaces from Orca.' })
+    assert.ok(errorHtmlResult.includes('Could not read the workspaces from Orca.'), 'error message shown')
+  })
+
+  test('no text holds U+2013 or U+2014 (scan module strings)', async () => {
+    // Import the module source to check for em/en dashes
+    const { readFileSync } = await import('node:fs')
+    const source = readFileSync(new URL('./panel-view.ts', import.meta.url), 'utf8')
+
+    assert.ok(!source.includes('\u2013'), 'no en dash in source')
+    assert.ok(!source.includes('\u2014'), 'no em dash in source')
+  })
+})
+
+describe('CSS rules', () => {
+  test('the CSS holds overflow-x: hidden and overflow-wrap: anywhere', () => {
+    assert.ok(PANEL_CSS.includes('overflow-x: hidden'), 'overflow-x: hidden present')
+    assert.ok(PANEL_CSS.includes('overflow-wrap: anywhere'), 'overflow-wrap: anywhere present')
+  })
+})
+
+describe('shell and header', () => {
+  test('shell has Craftar Initiatives header and Read again button', () => {
+    const shell = shellHtml('acme-web')
+    assert.ok(shell.includes('Craftar Initiatives'), 'header has title')
+    assert.ok(shell.includes('Read again'), 'Read again button present')
+    assert.ok(shell.includes('acme-web'), 'worktree name shown')
+  })
+})
+
+describe('esc function', () => {
+  test('esc escapes all five special characters', () => {
+    assert.equal(esc('<'), '&lt;')
+    assert.equal(esc('>'), '&gt;')
+    assert.equal(esc('&'), '&amp;')
+    assert.equal(esc('"'), '&quot;')
+    assert.equal(esc("'"), '&#39;')
+    assert.equal(esc('<script>alert("xss")</script>'), '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;')
+  })
+})
