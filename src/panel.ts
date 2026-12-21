@@ -21,6 +21,8 @@ document.head.appendChild(style)
 // State
 let currentAnswer: PanelAnswer | null = null
 let reading = false
+/** A read was requested while one was running; start another when it ends. */
+let again = false
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 let answerSeq = 0
 /** The last HTML drawn to content, to skip assignment when identical. */
@@ -56,7 +58,11 @@ function scheduleRefresh(seconds: number): void {
 
 /** Read from the worker. */
 async function read(): Promise<void> {
-  if (reading) return
+  if (reading) {
+    // A read is already running; remember to read again when it ends
+    again = true
+    return
+  }
   reading = true
 
   const mySeq = ++answerSeq
@@ -79,6 +85,11 @@ async function read(): Promise<void> {
     scheduleRefresh(20)
   } finally {
     reading = false
+    // If a read was requested while this one ran, start another
+    if (again) {
+      again = false
+      void read()
+    }
   }
 }
 

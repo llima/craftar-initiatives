@@ -55,11 +55,20 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
   const answer = okAnswer([minimalView()])
   let contentHtml = ''
   let contentAssignCount = 0
+  let holdReads = false
+  let resolvers: ((v: unknown) => void)[] = []
 
   await withFrame(
     async (name, input) => {
       asked.push([name, input])
-      if (name === 'ini.read') return answer
+      if (name === 'ini.read') {
+        if (holdReads) {
+          return new Promise((resolve) => {
+            resolvers.push(() => resolve(answer))
+          })
+        }
+        return answer
+      }
       if (name === 'ini.backlog.add') {
         const inp = input as { initiative?: string; text?: string; link?: string }
         // Validate the input format
@@ -150,6 +159,35 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
       await settle()
       await settle()
       assert.equal(contentAssignCount, assignCountBefore, 'identical content skips innerHTML assignment')
+
+      // Test 10: a read triggered while another is pending queues another read
+      // Start holding reads and clear the asked array
+      asked.length = 0
+      holdReads = true
+
+      // Trigger a read that will be held
+      postFrameEvent('workspace.changed')
+      await settle()
+
+      // We have one pending read
+      assert.equal(asked.filter(([n]) => n === 'ini.read').length, 1, 'first held read started')
+      assert.equal(resolvers.length, 1, 'one resolver pending')
+
+      // Trigger another read while the first is pending
+      postFrameEvent('workspace.changed')
+      await settle()
+
+      // The second read should be queued, not started (still one resolver)
+      assert.equal(resolvers.length, 1, 'second read is queued, not started')
+
+      // Resolve the first read
+      resolvers[0](answer)
+      await settle()
+      await settle()
+
+      // After the first read completes, the queued read should start
+      const totalReads = asked.filter(([n]) => n === 'ini.read').length
+      assert.equal(totalReads, 2, 'exactly one more ini.read follows after first completes')
     }
   )
 })
