@@ -37,14 +37,16 @@ test('capabilities deep equal the two required ones', () => {
   ])
 })
 
-test('contributes.panels deep equal one panel with an SVG icon path', () => {
+// The panel icon: logo's squares as list bullets (three squares left, three bars right)
+const PANEL_ICON_PATH = 'M2.2 2h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2zM2.2 9h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2zM2.2 16h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2zM11 4h11a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1zM11 11h11a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1zM11 18h7a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-7a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1z'
+
+test('contributes.panels deep equal one panel with the logo squares icon', () => {
   assert.equal(manifest.contributes.panels.length, 1)
   const panel = manifest.contributes.panels[0]
+  assert.deepEqual(panel.icon, { path: PANEL_ICON_PATH, mode: 'fill' })
+  assert.match(panel.icon.path, /^M[0-9 .,MLHVZAmlhvza-]+$/, 'icon path is a valid SVG path data string allowing arcs')
   assert.equal(panel.id, 'initiatives')
   assert.equal(panel.title, 'Craftar Initiatives')
-  assert.equal(typeof panel.icon.path, 'string')
-  assert.ok(panel.icon.path.length > 0, 'icon path is not empty')
-  assert.match(panel.icon.path, /^M[0-9 .,MLHVZmlhvz-]+$/, 'icon path is a valid SVG path data string')
   assert.equal(panel.entry, 'src/panel.ts')
   assert.equal(panel.ui, 'html')
 })
