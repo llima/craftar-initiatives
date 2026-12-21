@@ -12,7 +12,7 @@ Requires Orca 1.4.314 or later. The CLI is `orca-ide` on Linux and `orca` elsewh
 orca-ide plugin install llima/craftar-initiatives
 ```
 
-Orca shows what approving it grants (the Warning above) and asks you to approve it.
+Orca asks you to approve it and lists the two capabilities it asks for; the Warning above says what that list does not show.
 
 ## Capabilities
 
