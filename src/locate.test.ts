@@ -19,6 +19,15 @@ describe('mainCheckout with .git directory', () => {
   })
 })
 
+// Test 1b: A folder with no .git at all is its own main checkout (Spec 66 section 9 step 1: "With neither, M is S")
+describe('mainCheckout with no .git at all', () => {
+  it('returns S when S has no .git file or folder', () => {
+    const dir = tempDir()
+    // No .git file or folder created
+    assert.equal(mainCheckout(dir), dir)
+  })
+})
+
 // Test 2: Linked worktree resolution
 describe('mainCheckout with linked worktree', { skip: platform() === 'win32' }, () => {
   it('returns main when .git file points to worktree with commondir', () => {
