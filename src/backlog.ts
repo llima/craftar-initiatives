@@ -150,7 +150,12 @@ export function createBacklog(
   } catch (err: unknown) {
     // Does not exist: create it
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      mkdirSync(backlogDir)
+      try {
+        mkdirSync(backlogDir)
+      } catch (mkdirErr: unknown) {
+        const code = (mkdirErr as NodeJS.ErrnoException).code
+        return { ok: false, message: `Not saved: ${code || 'unknown error'}.` }
+      }
     } else {
       return { ok: false, message: 'The backlog folder is not a plain folder.' }
     }

@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync, symlinkSync, existsSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, symlinkSync, existsSync, chmodSync } from 'node:fs'
 import { join } from 'node:path'
 import { tempDir, removeTempDirs } from '../test-support/tmp'
 import { readFolder, type Cache } from './folder'
@@ -228,4 +228,26 @@ test('createBacklog fails when initDir does not exist', () => {
 test('TEXT_MAX and LINK_MAX constants', () => {
   assert.equal(TEXT_MAX, 16000)
   assert.equal(LINK_MAX, 2048)
+})
+
+// Test: mkdirSync failure returns ok: false instead of throwing
+test('createBacklog handles mkdirSync error (EACCES)', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const dir = tempDir()
+  // Create initiative.md
+  writeFileSync(
+    join(dir, 'initiative.md'),
+    '---\nschema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open\n---\n'
+  )
+  // Make the initDir read only so mkdir backlog/ fails with EACCES
+  chmodSync(dir, 0o555)
+  try {
+    const result = createBacklog(dir, 'Text.', null, fixedClock)
+    assert.deepEqual(result, { ok: false, message: 'Not saved: EACCES.' })
+    // Check nothing was created
+    const entries = readdirSync(dir)
+    assert(!entries.includes('backlog'), 'backlog folder should not exist')
+  } finally {
+    // Restore permissions for cleanup
+    chmodSync(dir, 0o755)
+  }
 })
