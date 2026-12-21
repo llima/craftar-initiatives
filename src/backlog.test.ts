@@ -276,6 +276,30 @@ test('createBacklog removes temp file on write failure', { skip: process.platfor
   assert(!entries.some((e) => e.endsWith('.tmp')), 'temp file should be removed on failure')
 })
 
+// Test: backlog exists as a plain file, not a folder
+test('createBacklog refuses when backlog is a plain file and leaves it unchanged', () => {
+  const dir = tempDir()
+  writeFileSync(
+    join(dir, 'initiative.md'),
+    '---\nschema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open\n---\n'
+  )
+
+  // Create backlog as a plain file
+  const fileContent = 'This is a file, not a folder.\n'
+  writeFileSync(join(dir, 'backlog'), fileContent)
+
+  const result = createBacklog(dir, 'Some text.', undefined, fixedClock)
+  assert.deepEqual(result, { ok: false, message: 'The backlog folder is not a plain folder.' })
+
+  // The file is unchanged
+  const afterContent = readFileSync(join(dir, 'backlog'), 'utf8')
+  assert.equal(afterContent, fileContent)
+
+  // No other files or folders created in the directory
+  const entries = readdirSync(dir)
+  assert.deepEqual(entries.sort(), ['backlog', 'initiative.md'])
+})
+
 // Test: lstat parent directories (docs/initiatives and docs) at press time
 test('createBacklog refuses when docs/initiatives is a symlink', { skip: process.platform === 'win32' }, () => {
   // Set up docs/initiatives as a symlink
