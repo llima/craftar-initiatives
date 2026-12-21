@@ -23,6 +23,10 @@ let currentAnswer: PanelAnswer | null = null
 let reading = false
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 let answerSeq = 0
+/** The last HTML drawn to content, to skip assignment when identical. */
+let drawn = ''
+/** Which field had focus: { initiative, kind: 'textarea' | 'link' } */
+let focused: { initiative: string; kind: 'textarea' | 'link' } | null = null
 
 // Form state per initiative: keyed by initiative id
 const formState: Map<string, { text: string; link: string }> = new Map()
@@ -94,7 +98,10 @@ function getFormState(initiativeId: string): { text: string; link: string } {
 /** Draw the content based on current answer. */
 function draw(): void {
   if (!currentAnswer) {
-    content.innerHTML = ''
+    if (drawn !== '') {
+      content.innerHTML = ''
+      drawn = ''
+    }
     return
   }
 
@@ -110,30 +117,58 @@ function draw(): void {
     // Document may not be available in tests after teardown
   }
 
+  let html: string
   if (currentAnswer.state === 'none') {
-    content.innerHTML = noneHtml(currentAnswer)
+    html = noneHtml(currentAnswer)
+  } else if (currentAnswer.state === 'error') {
+    html = errorHtml(currentAnswer)
+  } else {
+    // state: 'ok'
+    html = viewHtml(currentAnswer)
+  }
+
+  // Skip innerHTML assignment when content is identical (preserves focus and caret)
+  if (html === drawn) {
     return
   }
 
-  if (currentAnswer.state === 'error') {
-    content.innerHTML = errorHtml(currentAnswer)
-    return
+  // Remember focus before redraw
+  let toFocus: { initiative: string; kind: 'textarea' | 'link' } | null = null
+  try {
+    const activeEl = document.activeElement as HTMLElement | null
+    if (activeEl) {
+      const section = activeEl.closest?.('[data-initiative]') as HTMLElement | null
+      if (section?.dataset.initiative) {
+        if (activeEl.tagName === 'TEXTAREA') {
+          toFocus = { initiative: section.dataset.initiative, kind: 'textarea' }
+        } else if (activeEl.tagName === 'INPUT' && (activeEl as HTMLInputElement).type === 'url') {
+          toFocus = { initiative: section.dataset.initiative, kind: 'link' }
+        }
+      }
+    }
+  } catch {
+    // Document may not be available in tests after teardown
   }
 
-  // state: 'ok'
-  const html = viewHtml(currentAnswer)
   content.innerHTML = html
+  drawn = html
 
-  // Restore form values and attach handlers
-  for (const view of currentAnswer.views) {
-    if (!view.ok) continue
-    setupForm(view, currentAnswer)
-    setupPriority(view, currentAnswer)
+  // Restore form values and attach handlers only for ok state
+  if (currentAnswer.state === 'ok') {
+    for (const view of currentAnswer.views) {
+      if (!view.ok) continue
+      setupForm(view, currentAnswer, toFocus)
+      setupPriority(view, currentAnswer)
+    }
   }
 }
 
 /** Set up form handlers for a view. */
-function setupForm(view: PanelView, answer: PanelOkAnswer): void {
+function setupForm(
+  view: PanelView,
+  answer: PanelOkAnswer,
+  toFocus: { initiative: string; kind: 'textarea' | 'link' } | null
+): void {
   const section = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
   if (!section) return
 
@@ -148,6 +183,15 @@ function setupForm(view: PanelView, answer: PanelOkAnswer): void {
   const state = getFormState(view.id)
   textarea.value = state.text
   linkInput.value = state.link
+
+  // Restore focus if this was the focused field
+  if (toFocus && toFocus.initiative === view.id) {
+    if (toFocus.kind === 'textarea') {
+      textarea.focus()
+    } else if (toFocus.kind === 'link') {
+      linkInput.focus()
+    }
+  }
 
   // Track form changes
   textarea.addEventListener('input', () => {

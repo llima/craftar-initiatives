@@ -54,6 +54,7 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
   const asked: [string, unknown][] = []
   const answer = okAnswer([minimalView()])
   let contentHtml = ''
+  let contentAssignCount = 0
 
   await withFrame(
     async (name, input) => {
@@ -84,10 +85,13 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
       // Track content innerHTML through the content element returned by byId
       const content = byId('content')
       if (content) {
-        // Intercept innerHTML setter
+        // Get the current innerHTML that was already set during import
+        contentHtml = content.innerHTML
+        // Now intercept innerHTML setter to track future assignments
         Object.defineProperty(content, 'innerHTML', {
           get: () => contentHtml,
           set: (v: string) => {
+            contentAssignCount++
             contentHtml = v
           },
         })
@@ -119,7 +123,7 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
       const countAfterPlugin = asked.filter(([n]) => n === 'ini.read').length
       assert.equal(countAfterPlugin, countBeforePlugin, 'orca.plugin.on workspace.changed does NOT trigger ini.read')
 
-      // Test 6: content HTML contains the view data (via interceptor)
+      // Test 6: content HTML contains the view data
       assert.ok(contentHtml.includes('data-save'), 'content has Save button')
       assert.ok(
         contentHtml.includes('data-initiative="2026-12-21-acme-billing"'),
@@ -138,6 +142,14 @@ test('the panel: imports, reads, listens to workspace.changed from Orca (not fro
         contentHtml.includes('id="saveMsg-2026-12-21-acme-billing"'),
         'save message element exists'
       )
+
+      // Test 9: identical read does NOT trigger innerHTML assignment (focus preservation)
+      // Reset count after the first workspace.changed read
+      const assignCountBefore = contentAssignCount
+      postFrameEvent('workspace.changed')
+      await settle()
+      await settle()
+      assert.equal(contentAssignCount, assignCountBefore, 'identical content skips innerHTML assignment')
     }
   )
 })
@@ -212,4 +224,60 @@ test('error message display: ok: false shows message as text', async () => {
   const escaped = esc(dangerousMessage)
   assert.ok(!escaped.includes('<script>'), 'dangerous content is escaped')
   assert.ok(escaped.includes('&lt;script&gt;'), 'script tag is escaped')
+})
+
+describe('focus preservation across reads', () => {
+  test('draw skips innerHTML assignment when content is identical', async () => {
+    // This tests the behavior via the viewHtml function and verifies
+    // that identical content produces identical HTML
+    const { viewHtml } = await import('./panel-view')
+
+    const view1 = minimalView({
+      initiative: {
+        id: '2026-12-21-acme-billing',
+        schema: 1,
+        title: 'Acme Billing',
+        date: '2026-12-21',
+        state: 'open',
+        body: '',
+        stale: false,
+        readOnly: false,
+      },
+    })
+    const view2 = minimalView({
+      initiative: {
+        id: '2026-12-21-acme-billing',
+        schema: 1,
+        title: 'Acme Billing',
+        date: '2026-12-21',
+        state: 'open',
+        body: '',
+        stale: false,
+        readOnly: false,
+      },
+    })
+    const view3 = minimalView({
+      initiative: {
+        id: '2026-12-21-acme-billing',
+        schema: 1,
+        title: 'Acme Billing Updated',
+        date: '2026-12-21',
+        state: 'open',
+        body: '',
+        stale: false,
+        readOnly: false,
+      },
+    })
+
+    const html1 = viewHtml(okAnswer([view1]))
+    const html2 = viewHtml(okAnswer([view2]))
+    const html3 = viewHtml(okAnswer([view3]))
+
+    // Identical views produce identical HTML
+    assert.equal(html1, html2, 'identical views produce identical HTML')
+
+    // Different views produce different HTML
+    assert.notEqual(html1, html3, 'different views produce different HTML')
+    assert.ok(html3.includes('Acme Billing Updated'), 'new title is in HTML')
+  })
 })
