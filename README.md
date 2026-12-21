@@ -6,7 +6,13 @@ See the initiative of the worktree you are on: its fronts, demands, plans, backl
 
 ## Install
 
-Not published yet. Requires Orca 1.4.314 or later. The CLI is `orca-ide` on Linux and `orca` elsewhere.
+Requires Orca 1.4.314 or later. The CLI is `orca-ide` on Linux and `orca` elsewhere. Install from this repository:
+
+```
+orca-ide plugin install llima/craftar-initiatives
+```
+
+Orca shows what approving it grants (the Warning above) and asks you to approve it.
 
 ## Capabilities
 

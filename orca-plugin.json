@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "craftar-initiatives",
   "name": "Craftar Initiatives",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "See the initiative of the worktree you are on: its fronts, demands, plans, backlog and priority. Know before you install: it may create a missing backlog/ folder, writes a new backlog item, and replaces priority.md.",
   "icon": "assets/icon.png",
   "author": {
