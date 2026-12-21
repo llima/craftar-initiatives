@@ -1,6 +1,6 @@
 // Read initiative folders with the last good read cache (Spec 66, sections 4, 5.2, 5.3, 11).
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
-import { join, basename, dirname } from 'node:path'
+import { join, basename, dirname, sep } from 'node:path'
 import { parse, isInteger, isTimestamp, isDate, MAX_BYTES, type Value } from './grammar'
 
 // Patterns
@@ -678,7 +678,7 @@ function readEntities<T>(
 
   // Remove deleted files from cache
   for (const cachedPath of cache.keys()) {
-    if (cachedPath.startsWith(subfolderPath + '/')) {
+    if (cachedPath.startsWith(subfolderPath + sep)) {
       const entry = cachedPath.slice(subfolderPath.length + 1)
       if (!entries.includes(entry)) {
         cache.delete(cachedPath)
