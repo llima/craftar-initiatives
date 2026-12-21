@@ -97,7 +97,7 @@ test('write operations appear only in src/backlog.ts and src/priority.ts', () =>
   // Patterns that indicate disk writes (function calls, not comments)
   // Match function call syntax: name( or import of these functions
   const writePatterns =
-    /writeFileSync\(|writeFile\(|appendFile\(|createWriteStream\(|linkSync\(|renameSync\(|unlinkSync\(|rmSync\(|rmdirSync\(|mkdirSync\(|copyFile\(|symlinkSync\(|truncateSync\(|truncate\(|,\s*['"]w['"]\s*[,)]|,\s*['"]a['"]\s*[,)]|flag:\s*['"]w['"]/
+    /writeFileSync\(|writeFile\(|appendFile\(|createWriteStream\(|linkSync\(|renameSync\(|unlinkSync\(|rmSync\(|rmdirSync\(|mkdirSync\(|copyFile\(|cpSync\(|symlinkSync\(|truncateSync\(|truncate\(|,\s*['"]w['"]\s*[,)]|,\s*['"]a['"]\s*[,)]|flag:\s*['"]w['"]/
 
   const allowedFiles = new Set([
     join(ROOT, 'src/backlog.ts'),
