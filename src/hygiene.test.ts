@@ -170,3 +170,72 @@ test('rmSync, rmdirSync, symlink, truncate, appendFile appear nowhere in write f
     )
   }
 })
+
+test('copyFileSync, cpSync, writeSync, openSync appear only in backlog.ts and priority.ts', () => {
+  const srcFiles = files(join(ROOT, 'src'))
+    .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f))
+
+  const allowedFiles = new Set([
+    join(ROOT, 'src/backlog.ts'),
+    join(ROOT, 'src/priority.ts'),
+  ])
+
+  const forbidden = /copyFileSync\(|cpSync\(|writeSync\(|openSync\(/
+
+  const offenders: string[] = []
+  for (const f of srcFiles) {
+    if (allowedFiles.has(f)) continue
+    const content = readFileSync(f, 'utf8')
+    if (forbidden.test(content)) {
+      offenders.push(relative(ROOT, f))
+    }
+  }
+
+  assert.deepEqual(offenders, [], 'copyFileSync(, cpSync(, writeSync(, openSync( may appear only in src/backlog.ts and src/priority.ts')
+})
+
+test('fs/promises is not imported by any .ts file under src/', () => {
+  const srcFiles = files(join(ROOT, 'src')).filter((f) => /\.ts$/.test(f))
+
+  const pattern = /from\s+['"](?:node:)?fs\/promises['"]/
+
+  const offenders: string[] = []
+  for (const f of srcFiles) {
+    const content = readFileSync(f, 'utf8')
+    if (pattern.test(content)) {
+      offenders.push(relative(ROOT, f))
+    }
+  }
+
+  assert.deepEqual(offenders, [], 'no file under src/ may import fs/promises')
+})
+
+test('link( and rename( patterns appear only in backlog.ts and priority.ts', () => {
+  const srcFiles = files(join(ROOT, 'src'))
+    .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f))
+
+  const allowedFiles = new Set([
+    join(ROOT, 'src/backlog.ts'),
+    join(ROOT, 'src/priority.ts'),
+  ])
+
+  // Match link( or rename( but not linkSync( or renameSync( (which are covered elsewhere)
+  // The pattern matches: link( but not linkSync(
+  const forbidden = /(?<!Sync)\(link\(|(?<!Sync)rename\(/
+
+  const offenders: string[] = []
+  for (const f of srcFiles) {
+    if (allowedFiles.has(f)) continue
+    const content = readFileSync(f, 'utf8')
+    // Check for link( not preceded by Sync
+    if (/[^a-zA-Z]link\(/.test(content) && !/linkSync\(/.test(content)) {
+      offenders.push(`${relative(ROOT, f)}: contains link(`)
+    }
+    // Check for rename( not preceded by Sync  
+    if (/[^a-zA-Z]rename\(/.test(content) && !/renameSync\(/.test(content)) {
+      offenders.push(`${relative(ROOT, f)}: contains rename(`)
+    }
+  }
+
+  assert.deepEqual(offenders, [], 'link( and rename( may appear only in src/backlog.ts and src/priority.ts')
+})
