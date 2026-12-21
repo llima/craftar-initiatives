@@ -287,7 +287,7 @@ function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
   if (!section) return
 
   const priorityMsg = document.getElementById(`priorityMsg-${view.id}`)
-  const moveButtons = section.querySelectorAll('[data-move]')
+  const moveButtons = section.querySelectorAll('[data-move]') as NodeListOf<HTMLButtonElement>
 
   for (const btn of moveButtons) {
     const button = btn as HTMLButtonElement
@@ -302,6 +302,11 @@ function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
 
       // Clear saved message on press
       priorityMessages.delete(view.id)
+
+      // Disable all move buttons during the operation
+      for (const b of moveButtons) {
+        (b as HTMLButtonElement).disabled = true
+      }
 
       try {
         // Use the priorityText from module state (updated on each read)
@@ -327,6 +332,10 @@ function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
         const msg = e instanceof Error ? e.message : 'Could not move.'
         if (priorityMsg) {
           priorityMsg.textContent = msg
+        }
+        // Re-enable buttons on error (read() will not be called)
+        for (const b of moveButtons) {
+          (b as HTMLButtonElement).disabled = false
         }
       }
     })
