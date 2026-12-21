@@ -278,11 +278,16 @@ function buildView(
   const priorityWritable = (writable === true || writable === 'paused') && priority.writable
   const viewPriority = buildPriority(priority, demands, backlog)
 
+  // If priority is stale, mark initiative as stale too
+  const viewInitiative = priority.stale && !initiative.stale
+    ? { ...initiative, stale: true }
+    : initiative
+
   return {
     id: folder.id,
     dir: folder.dir,
     ok: true,
-    initiative,
+    initiative: viewInitiative,
     matchedFront: matchedFrontId,
     writable,
     priorityWritable,
