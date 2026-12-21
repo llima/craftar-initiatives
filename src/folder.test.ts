@@ -1034,9 +1034,8 @@ describe('folder: nothing is written', () => {
     readRoot(root, cache)
     readFolder(initDir, cache)
 
-    // Compare files
+    // Compare files (do not call collectFiles again: snapshot was taken before reads)
     const currentFiles = new Map<string, string>()
-    collectFiles(initDir)
     function collectCurrent(dir: string): void {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const path = join(dir, entry.name)
