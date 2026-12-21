@@ -157,28 +157,21 @@ test('priorityContent generates correct output', () => {
 })
 
 // Test: failed write removes the temp file
-test('replacePriority removes temp file on write failure', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+test('replacePriority removes temp file on write failure', () => {
   const dir = tempDir()
   writeFileSync(
     join(dir, 'initiative.md'),
     '---\nschema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open\n---\n'
   )
-  const priorityContent = '---\nschema: 1\nkind: priority\nupdated: 2026-12-01T10:00:00Z\nby: plugin\n---\n- demands/x\n'
-  writeFileSync(join(dir, 'priority.md'), priorityContent)
+  // Create priority.md as a directory so renameSync will fail
+  mkdirSync(join(dir, 'priority.md'))
 
-  // Make priority.md read-only so renameSync will fail
-  chmodSync(dir, 0o555)
-  try {
-    const result = replacePriority(dir, priorityContent, ['demands/y'], fixedClock)
-    assert.equal(result.ok, false)
-    assert.equal('changed' in result && result.changed, false)
+  const result = replacePriority(dir, null, ['demands/y'], fixedClock)
+  assert.equal(result.ok, false)
 
-    // Check no .tmp files left
-    const entries = readdirSync(dir)
-    assert(!entries.some((e) => e.endsWith('.tmp')), 'temp file should be removed on failure')
-  } finally {
-    chmodSync(dir, 0o755)
-  }
+  // Check no .tmp files left
+  const entries = readdirSync(dir).filter((e) => e.startsWith('.priority.md.') && e.endsWith('.tmp'))
+  assert.deepEqual(entries, [])
 })
 
 // Test: lstat parent directories (docs/initiatives and docs) at press time
