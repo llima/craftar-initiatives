@@ -240,3 +240,67 @@ describe('focusFrom', () => {
     assert.deepEqual(result, { path: '/home/u/acme', branch: '' })
   })
 })
+
+// Test 7: .git file over 256 KiB not read
+describe('mainCheckout with oversized .git file', () => {
+  it('returns S when .git file is over 256 KiB', () => {
+    const dir = tempDir()
+    const wt = join(dir, 'wt')
+    mkdirSync(wt)
+    // Create a .git file over 256 KiB
+    writeFileSync(join(wt, '.git'), 'x'.repeat(262145))
+    assert.equal(mainCheckout(wt), wt)
+  })
+})
+
+// Test 8: commondir as symlink not followed
+describe('mainCheckout with commondir as symlink', { skip: platform() === 'win32' }, () => {
+  it('returns S when commondir is a symlink', () => {
+    const dir = tempDir()
+    const main = join(dir, 'main')
+    const wt = join(dir, 'wt')
+    mkdirSync(join(main, '.git', 'worktrees', 'wt1'), { recursive: true })
+    mkdirSync(wt)
+    // Create a real commondir file and a symlink at a different location
+    const realCommon = join(dir, 'real-commondir')
+    writeFileSync(realCommon, '../..\n')
+    // Replace commondir with a symlink
+    symlinkSync(realCommon, join(main, '.git', 'worktrees', 'wt1', 'commondir'))
+    // .git file in worktree points to the worktree folder in main
+    writeFileSync(join(wt, '.git'), `gitdir: ${main}/.git/worktrees/wt1\n`)
+    // Should return wt because commondir is a symlink
+    assert.equal(mainCheckout(wt), wt)
+  })
+})
+
+// Test 9: start outside home walks up but skips ancestors of home
+describe('findRoot with start outside home', () => {
+  it('start at <tmp>/srv/x with docs/initiatives at <tmp> (ancestor of home) finds nothing', () => {
+    const tmp = tempDir()
+    // Set up home at <tmp>/home/u
+    const home = join(tmp, 'home', 'u')
+    mkdirSync(home, { recursive: true })
+    // Create docs/initiatives at <tmp> (which is ancestor of home)
+    mkdirSync(join(tmp, 'docs', 'initiatives'), { recursive: true })
+    // Start at <tmp>/srv/x
+    const start = join(tmp, 'srv', 'x')
+    mkdirSync(start, { recursive: true })
+    // Should NOT find the root at <tmp> because that is an ancestor of home
+    assert.equal(findRoot(start, start, home), null)
+  })
+
+  it('start at <tmp>/srv/x with docs/initiatives at <tmp>/srv finds it', () => {
+    const tmp = tempDir()
+    // Set up home at <tmp>/home/u
+    const home = join(tmp, 'home', 'u')
+    mkdirSync(home, { recursive: true })
+    // Create docs/initiatives at <tmp>/srv (which is NOT ancestor of home)
+    const root = join(tmp, 'srv')
+    mkdirSync(join(root, 'docs', 'initiatives'), { recursive: true })
+    // Start at <tmp>/srv/x
+    const start = join(tmp, 'srv', 'x')
+    mkdirSync(start, { recursive: true })
+    // Should find the root at <tmp>/srv
+    assert.equal(findRoot(start, start, home), root)
+  })
+})

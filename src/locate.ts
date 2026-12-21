@@ -2,14 +2,38 @@
 // Never a git command, never following a link.
 import { lstatSync, readFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { MAX_BYTES } from './grammar'
 import type { RawWorktree } from './orca-cli'
+
+/** Check if a path is a real file (not a symlink) and within size limit. */
+function isRealFileUnder256K(path: string): boolean {
+  try {
+    const stat = lstatSync(path)
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      return false
+    }
+    return stat.size <= MAX_BYTES
+  } catch {
+    return false
+  }
+}
+
+/** Check if a path is a real directory (not a symlink). */
+function isRealDir(path: string): boolean {
+  try {
+    const stat = lstatSync(path)
+    return stat.isDirectory() && !stat.isSymbolicLink()
+  } catch {
+    return false
+  }
+}
 
 /**
  * Find the main checkout from a worktree path S by reading .git.
  * Returns S if .git is a directory.
  * If .git is a file with gitdir: <p>, follows to the worktree folder and reads commondir
  * to find the common git folder. When basename(C) === '.git', returns dirname(C).
- * Any missing or unreadable piece, a link at S/.git, or anything else: returns S.
+ * Any missing or unreadable piece, a link at S/.git, gitdir or commondir, or anything else: returns S.
  */
 export function mainCheckout(s: string): string {
   const gitPath = join(s, '.git')
@@ -31,8 +55,13 @@ export function mainCheckout(s: string): string {
     return s
   }
 
-  // If .git is a regular file, read it
+  // If .git is a regular file, check size and read it
   if (!stat.isFile()) {
+    return s
+  }
+
+  // Check size limit
+  if (stat.size > MAX_BYTES) {
     return s
   }
 
@@ -53,9 +82,18 @@ export function mainCheckout(s: string): string {
   // Resolve relative path against S
   const gitdir = isAbsolute(gitdirRaw) ? gitdirRaw : resolve(s, gitdirRaw)
 
+  // gitdir must be a real directory (not a symlink)
+  if (!isRealDir(gitdir)) {
+    return s
+  }
+
   // gitdir should be <common>/worktrees/<name>
-  // Read commondir from that folder
+  // Read commondir from that folder (must be a plain file, not symlink, within size)
   const commondirPath = join(gitdir, 'commondir')
+  if (!isRealFileUnder256K(commondirPath)) {
+    return s
+  }
+
   let commondirContent: string
   try {
     commondirContent = readFileSync(commondirPath, 'utf8')
@@ -79,6 +117,7 @@ export function mainCheckout(s: string): string {
 /**
  * Walk up from a starting path looking for a folder R where R/docs and R/docs/initiatives
  * are both real directories (not links). Stops at the filesystem root or after 32 levels.
+ * Never checks any folder that is an ancestor of home.
  * Returns null if not found.
  */
 function walkUp(start: string, home: string, maxLevels: number): string | null {
@@ -88,12 +127,15 @@ function walkUp(start: string, home: string, maxLevels: number): string | null {
   while (level < maxLevels) {
     level++
 
-    // Check if this folder has docs/initiatives
-    const docsPath = join(current, 'docs')
-    const initPath = join(docsPath, 'initiatives')
+    // Skip checking if current is an ancestor of home (home's path starts with current + separator)
+    if (!isAncestorOf(current, home)) {
+      // Check if this folder has docs/initiatives
+      const docsPath = join(current, 'docs')
+      const initPath = join(docsPath, 'initiatives')
 
-    if (isRealDirectory(docsPath) && isRealDirectory(initPath)) {
-      return current
+      if (isRealDirectory(docsPath) && isRealDirectory(initPath)) {
+        return current
+      }
     }
 
     // If we're at home, don't go above it
@@ -116,6 +158,13 @@ function walkUp(start: string, home: string, maxLevels: number): string | null {
   }
 
   return null
+}
+
+/** Check if ancestor is a strict ancestor of descendant (descendant's path starts with ancestor/). */
+function isAncestorOf(ancestor: string, descendant: string): boolean {
+  if (ancestor === descendant) return false
+  const rel = relative(ancestor, descendant)
+  return rel.length > 0 && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
 /** Check if path is under or equal to base. */
