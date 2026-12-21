@@ -1290,7 +1290,7 @@ test('no answer after add contains the pasted text or link', async () => {
   await w.deactivate()
 })
 
-test('two ini.backlog.add started without awaiting: second waits (write lock)', async () => {
+test('two ini.backlog.add started without awaiting: second runs after first (write lock)', async () => {
   const { root, home } = setupFixture()
   main.setCliRunnerForTests(mockCliRunner(root))
   main.setHomeForTests(home)

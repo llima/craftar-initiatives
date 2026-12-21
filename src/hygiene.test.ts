@@ -239,3 +239,62 @@ test('link( and rename( patterns appear only in backlog.ts and priority.ts', () 
 
   assert.deepEqual(offenders, [], 'link( and rename( may appear only in src/backlog.ts and src/priority.ts')
 })
+
+// Pin that "Another save is running." cannot be reached: no await between writeLock = true and writeLock = false
+test('no await between writeLock = true and writeLock = false in src/worker.ts', () => {
+  const content = readFileSync(join(ROOT, 'src/worker.ts'), 'utf8')
+  
+  // Find all regions between writeLock = true and writeLock = false
+  // The pattern: after a line with writeLock = true, no line with await until writeLock = false
+  const lines = content.split('\n')
+  let inLock = false
+  const violations: string[] = []
+  
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (line.includes('writeLock = true')) {
+      inLock = true
+    } else if (line.includes('writeLock = false')) {
+      inLock = false
+    } else if (inLock && /\bawait\b/.test(line)) {
+      // Check it's not in a comment
+      const trimmed = line.trim()
+      if (!trimmed.startsWith('//') && !trimmed.startsWith('*')) {
+        violations.push(`line ${i + 1}: ${line.trim()}`)
+      }
+    }
+  }
+  
+  assert.deepEqual(violations, [], 'no await between writeLock = true and writeLock = false')
+})
+
+test('no await between writeLock = true and writeLock = false: catch sample with await', () => {
+  // This test shows the check can detect an await by testing an inline sample
+  const sampleWithAwait = `
+    writeLock = true
+    try {
+      const folder = readFolder(dir, cache)
+      await someAsyncOp()
+      return { ok: true }
+    } finally {
+      writeLock = false
+    }
+  `
+  const lines = sampleWithAwait.split('\n')
+  let inLock = false
+  const violations: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (line.includes('writeLock = true')) {
+      inLock = true
+    } else if (line.includes('writeLock = false')) {
+      inLock = false
+    } else if (inLock && /\bawait\b/.test(line)) {
+      const trimmed = line.trim()
+      if (!trimmed.startsWith('//') && !trimmed.startsWith('*')) {
+        violations.push(`line ${i + 1}: ${line.trim()}`)
+      }
+    }
+  }
+  assert.ok(violations.length > 0, 'sample with await should be detected')
+})
