@@ -1,6 +1,7 @@
 // Tests for src/worker.ts: the worker handlers and command.
 import { test, afterEach } from 'node:test'
 import { mockHost, mountWorker } from 'orca/testing'
+import type { JsonValue } from 'orca/host'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync, readFileSync, chmodSync } from 'node:fs'
 import { join } from 'node:path'
@@ -192,7 +193,7 @@ function mockCliRunner(root: string): CliRunner {
 }
 
 // Mock host factory
-function mockHostWithContext(workspaceId: string | null, displayName = 'acme-api', settings: Record<string, unknown> = {}) {
+function mockHostWithContext(workspaceId: string | null, displayName = 'acme-api', settings: Record<string, JsonValue> = {}) {
   return mockHost({
     settings,
     results: {

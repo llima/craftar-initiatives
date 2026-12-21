@@ -204,14 +204,14 @@ export default function activate(orca: OrcaWorkerApi): void {
   disposables.push(
     orca.panels.handle(
       'ini.backlog.add',
-      async (input: { initiative?: string; text?: string; link?: string }) => {
+      async (input) => {
         // Lock check and acquisition must be atomic (single-threaded JS)
         if (writeLock) {
           return { ok: false, message: 'Another save is running.' }
         }
         writeLock = true
 
-        const { initiative, text, link } = input
+        const { initiative, text, link } = (input ?? {}) as { initiative?: string; text?: string; link?: string }
 
         // Check known
         if (typeof initiative !== 'string' || !known.has(initiative)) {
@@ -253,8 +253,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   disposables.push(
     orca.panels.handle(
       'ini.priority.move',
-      async (input: { initiative?: string; ref?: string; how?: string; shown?: string | null }) => {
-        const { initiative, ref, how, shown } = input
+      async (input) => {
+        const { initiative, ref, how, shown } = (input ?? {}) as { initiative?: string; ref?: string; how?: string; shown?: string | null }
 
         // Validate how
         if (how !== 'up' && how !== 'down' && how !== 'first') {

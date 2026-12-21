@@ -11,7 +11,7 @@ export { PANEL_CSS }
 export type PanelView = {
   id: string
   ok: boolean
-  initiative?: Initiative & { dir?: never } // dir removed by worker
+  initiative?: Omit<Initiative, 'dir'> // dir removed by worker
   matchedFront: string | null
   writable: false | 'closing' | 'newer schema' | 'unreadable' | true
   priorityWritable: boolean

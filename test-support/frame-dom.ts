@@ -174,7 +174,6 @@ export async function withFrame(
     head,
     body,
     activeElement: null,
-    visibilityState: 'visible',
     get visibilityState() {
       return visibility.state
     },
