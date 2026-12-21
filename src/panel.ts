@@ -6,6 +6,7 @@ import { PANEL_CSS, shellHtml, noneHtml, errorHtml, viewHtml, esc } from './pane
 import type { PanelAnswer, PanelOkAnswer, PanelView } from './panel-view'
 
 declare const orca: {
+  on: (event: string, handler: () => void) => () => void
   plugin: {
     request: (name: string, input: unknown) => Promise<unknown>
     on: (event: string, handler: () => void) => () => void
@@ -251,8 +252,8 @@ readAgainBtn.addEventListener('click', () => {
   void read()
 })
 
-// Listen for workspace changes
-orca.plugin.on('workspace.changed', () => {
+// Listen for workspace changes from Orca's frame events
+orca.on('workspace.changed', () => {
   void read()
 })
 

@@ -132,7 +132,10 @@ export type Frame = {
   timers: { run: () => void; ms: number }[]
   timeouts: { run: () => void; ms: number; id: number }[]
   clearTimeoutById: (id: number) => void
-  post: (event: string) => void
+  /** Fire an event through orca.on (Orca's frame events). */
+  postFrameEvent: (event: string) => void
+  /** Fire an event through orca.plugin.on (worker bridge events). */
+  postPluginEvent: (event: string) => void
   visibility: { state: 'visible' | 'hidden' }
 }
 
@@ -149,7 +152,10 @@ export async function withFrame(
   const timers: Frame['timers'] = []
   const timeouts: Frame['timeouts'] = []
   let timeoutId = 1
-  const on: OrcaOn = []
+  // Handlers registered with orca.plugin.on (worker bridge)
+  const pluginOn: OrcaOn = []
+  // Handlers registered with orca.on (frame events from Orca)
+  const frameOn: OrcaOn = []
 
   const getElementById = (id: string): El | null => {
     if (!body.innerHTML.includes(`id="${id}"`)) return null
@@ -208,13 +214,22 @@ export async function withFrame(
     addEventListener: () => {},
   }
   g.orca = {
+    // orca.on: Orca's frame events (workspace.changed, theme, etc.)
+    on: (event: string, handler: () => void) => {
+      frameOn.push({ event, handler })
+      return () => {
+        const idx = frameOn.findIndex((o) => o.event === event && o.handler === handler)
+        if (idx !== -1) frameOn.splice(idx, 1)
+      }
+    },
     plugin: {
       request,
+      // orca.plugin.on: worker bridge events (what the worker posts)
       on: (event: string, handler: () => void) => {
-        on.push({ event, handler })
+        pluginOn.push({ event, handler })
         return () => {
-          const idx = on.findIndex((o) => o.event === event && o.handler === handler)
-          if (idx !== -1) on.splice(idx, 1)
+          const idx = pluginOn.findIndex((o) => o.event === event && o.handler === handler)
+          if (idx !== -1) pluginOn.splice(idx, 1)
         }
       },
     },
@@ -231,8 +246,13 @@ export async function withFrame(
         const idx = timeouts.findIndex((t) => t.id === id)
         if (idx !== -1) timeouts.splice(idx, 1)
       },
-      post: (event) => {
-        for (const o of on) {
+      postFrameEvent: (event) => {
+        for (const o of frameOn) {
+          if (o.event === event) o.handler()
+        }
+      },
+      postPluginEvent: (event) => {
+        for (const o of pluginOn) {
           if (o.event === event) o.handler()
         }
       },

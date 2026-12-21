@@ -50,7 +50,7 @@ function okAnswer(views: PanelView[]): PanelOkAnswer {
 
 // Since ES modules are cached, we can only import once per process.
 // These tests verify the panel behavior through multiple aspects in a single test.
-test('the panel: imports, reads, listens to workspace.changed, and handles requests', async () => {
+test('the panel: imports, reads, listens to workspace.changed from Orca (not from worker), and handles requests', async () => {
   const asked: [string, unknown][] = []
   const answer = okAnswer([minimalView()])
   let contentHtml = ''
@@ -75,7 +75,7 @@ test('the panel: imports, reads, listens to workspace.changed, and handles reque
       }
       return { ok: true }
     },
-    async ({ head, body, post, byId }) => {
+    async ({ head, body, postFrameEvent, postPluginEvent, byId }) => {
       // Import the panel module
       await import('./panel')
       await settle()
@@ -93,37 +93,47 @@ test('the panel: imports, reads, listens to workspace.changed, and handles reque
         })
       }
 
-      // Re-trigger read to capture content in our interceptor
-      post('workspace.changed')
-      await settle()
-      await settle()
-
       // Test 1: style was injected
       assert.equal(head.kids.length, 1, 'one style element added to head')
 
-      // Test 2: ini.read was called at least twice (import + workspace.changed)
-      const reads = asked.filter(([n]) => n === 'ini.read')
-      assert.ok(reads.length >= 2, 'ini.read called at least twice')
-      assert.deepEqual(reads[0], ['ini.read', {}], 'ini.read called with empty object')
+      // Test 2: ini.read was called once on import
+      const readsAfterImport = asked.filter(([n]) => n === 'ini.read').length
+      assert.equal(readsAfterImport, 1, 'ini.read called once on import')
 
       // Test 3: body contains Craftar Initiatives (from shell)
       assert.ok(body.innerHTML.includes('Craftar Initiatives'), 'body has title')
 
-      // Test 4: content HTML contains the view data (via interceptor)
+      // Test 4: workspace.changed from Orca's frame events (orca.on) triggers ini.read
+      const countBeforeFrame = asked.filter(([n]) => n === 'ini.read').length
+      postFrameEvent('workspace.changed')
+      await settle()
+      await settle()
+      const countAfterFrame = asked.filter(([n]) => n === 'ini.read').length
+      assert.equal(countAfterFrame, countBeforeFrame + 1, 'orca.on workspace.changed triggers ini.read')
+
+      // Test 5: workspace.changed from plugin bridge (orca.plugin.on) does NOT trigger ini.read
+      const countBeforePlugin = asked.filter(([n]) => n === 'ini.read').length
+      postPluginEvent('workspace.changed')
+      await settle()
+      await settle()
+      const countAfterPlugin = asked.filter(([n]) => n === 'ini.read').length
+      assert.equal(countAfterPlugin, countBeforePlugin, 'orca.plugin.on workspace.changed does NOT trigger ini.read')
+
+      // Test 6: content HTML contains the view data (via interceptor)
       assert.ok(contentHtml.includes('data-save'), 'content has Save button')
       assert.ok(
         contentHtml.includes('data-initiative="2026-12-21-acme-billing"'),
         'content has initiative id'
       )
 
-      // Test 5: HTML contains priority buttons with correct ref
+      // Test 7: HTML contains priority buttons with correct ref
       assert.ok(
         contentHtml.includes('data-move="first"') &&
           contentHtml.includes('data-ref="demands/3-report"'),
         'First button for demands/3-report exists'
       )
 
-      // Test 6: saveMsg element exists for showing messages
+      // Test 8: saveMsg element exists for showing messages
       assert.ok(
         contentHtml.includes('id="saveMsg-2026-12-21-acme-billing"'),
         'save message element exists'
