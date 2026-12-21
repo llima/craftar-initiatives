@@ -313,3 +313,18 @@ describe('findRoot with start outside home', () => {
     assert.equal(findRoot(start, start, home), root)
   })
 })
+
+test('a linked worktree of the root, outside it, finds the root and its work item is ". <branch>"', () => {
+  const home = tempDir()
+  const root = join(home, 'root')
+  mkdirSync(join(root, '.git', 'worktrees', 'x'), { recursive: true })
+  mkdirSync(join(root, 'docs', 'initiatives'), { recursive: true })
+  writeFileSync(join(root, '.git', 'worktrees', 'x', 'commondir'), '../..\n')
+  const wt = join(home, 'wt-x')
+  mkdirSync(wt)
+  writeFileSync(join(wt, '.git'), `gitdir: ${join(root, '.git', 'worktrees', 'x')}\n`)
+  const m = mainCheckout(wt)
+  assert.equal(m, root)
+  assert.equal(findRoot(wt, m, home), root)
+  assert.equal(workItem(root, m, 'feat/x'), '. feat/x')
+})
