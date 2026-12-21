@@ -127,6 +127,11 @@ export function plainChain(dir: string): boolean {
   return isRealDirectory(dir) && isRealDirectory(initiatives) && isRealDirectory(dirname(initiatives))
 }
 
+/** An unreadable entry that may be an item: not a file that is gone, nor a name that is not an id. */
+export function mayHoldAnItem(u: Unreadable): boolean {
+  return u.reason !== 'not found' && u.reason !== 'bad id'
+}
+
 // Helper: check if a path exists and is a regular file (not a symlink)
 function isRealFile(path: string): { ok: true; size: number } | { ok: false; reason: string } {
   try {

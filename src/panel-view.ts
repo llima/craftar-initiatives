@@ -237,7 +237,10 @@ function priorityHtml(
       continue
     }
     if (row.kind === 'unreadable') {
-      html += `<li class="gone">cannot be read: ${esc(row.file)}</li>`
+      // A folder named means the item may sit behind something in it that cannot be read now
+      html += row.file.endsWith('/')
+        ? `<li class="gone">${esc(row.ref)}: may be behind something in ${esc(row.file)} that cannot be read</li>`
+        : `<li class="gone">cannot be read: ${esc(row.file)}</li>`
       continue
     }
 

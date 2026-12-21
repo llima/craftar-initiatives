@@ -1666,3 +1666,22 @@ test('a listed backlog item turned into a demand that cannot be read: not gone, 
   assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), before)
   await w.deactivate()
 })
+
+test('a stray file under demands/ whose name is not an id holds no move and makes no listed item unreadable', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+  writeFileSync(join(initDir, 'demands/Notes.md'), 'Not a demand.\n')
+  // The listed backlog item is gone and became no demand: it is gone, not unreadable
+  renameSync(join(initDir, 'backlog/20261221090100-a3f9c2.md'), join(home, 'gone.md'))
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priority: { ref: string; kind: string }[]; priorityText: string | null }[])[0]
+  assert.equal(view.priority.find((r) => r.ref === 'backlog/20261221090100-a3f9c2')?.kind, 'gone')
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing', ref: 'demands/3-report', how: 'first', shown: view.priorityText,
+  })) as WriteAnswer
+  assert.deepEqual(answer, { ok: true })
+  await w.deactivate()
+})

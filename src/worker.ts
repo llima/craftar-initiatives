@@ -12,7 +12,7 @@ import {
   type CliRunner,
   type RawWorktree,
 } from './orca-cli'
-import { readRoot, readFolder, plainChain, type Cache, type Folder } from './folder'
+import { readRoot, readFolder, plainChain, mayHoldAnItem, type Cache, type Folder } from './folder'
 import { buildViews, moveRef, type View, type Ref } from './view'
 import { mainCheckout, findRoot, workItem, focusFrom, type Focus } from './locate'
 import { createBacklog, type Clock, realClock } from './backlog'
@@ -332,8 +332,9 @@ export default function activate(orca: OrcaWorkerApi): void {
 
           // Anything under demands/ or backlog/ that cannot be read may hold a listed item's place
           // (its own file, its folder, or the demand a listed backlog item was turned into): the
-          // order waits, so no item is dropped from priority.md. A file that does not exist may go.
-          if (folder.ok && folder.unreadable.some((u) => u.reason !== 'not found' && /^(demands|backlog)\//.test(u.file))) {
+          // order waits, so no item is dropped from priority.md. A file that does not exist may go,
+          // and a file whose name is not an id is no item at all (Spec 66 section 4).
+          if (folder.ok && folder.unreadable.some((u) => mayHoldAnItem(u) && /^(demands|backlog)\//.test(u.file))) {
             return { ok: false, message: 'Not moved: a listed item cannot be read now.' }
           }
 

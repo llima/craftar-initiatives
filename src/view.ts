@@ -1,6 +1,6 @@
 // View model: pure functions over Folder data (Spec 66, sections 6, 7, 9).
 // No file access, no Orca calls.
-import type { Folder, Initiative, Front, Demand, Plan, Backlog, Priority, Unreadable } from './folder'
+import { mayHoldAnItem, type Folder, type Initiative, type Front, type Demand, type Plan, type Backlog, type Priority, type Unreadable } from './folder'
 
 export type Ref = `demands/${string}` | `backlog/${string}`
 
@@ -388,11 +388,12 @@ function buildPriority(
         const fromKey = `backlog/${r.id}`
         const triaged = demandsByFrom.get(fromKey) ?? []
 
-        const unreadableDemand = unreadable.find((u) => u.file.startsWith('demands/'))
-        if (triaged.length === 0 && unreadableDemand) {
-          // It may have become a demand that cannot be read now: say so, never gone
+        const demandsUnreadable = unreadable.some((u) => mayHoldAnItem(u) && u.file.startsWith('demands/'))
+        if (triaged.length === 0 && demandsUnreadable) {
+          // It may have become a demand that cannot be read now: say so, never gone, and name no
+          // one file as the cause, since which demand it became is not known
           placed.add(refStr)
-          result.push({ ref: refStr, kind: 'unreadable', id: r.id, file: unreadableDemand.file, movable: false })
+          result.push({ ref: refStr, kind: 'unreadable', id: r.id, file: 'demands/', movable: false })
         } else if (triaged.length === 0) {
           // No demands: gone row
           placed.add(refStr)
