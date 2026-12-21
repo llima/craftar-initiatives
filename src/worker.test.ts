@@ -1537,7 +1537,7 @@ for (const level of ['initiative', 'initiatives', 'docs'] as const) {
         swapForLink(initDir, closingCopy(home, initDir))
       } else {
         const target = level === 'initiatives' ? join(root, 'docs/initiatives') : join(root, 'docs')
-              const copy = join(home, `${level}-copy`)
+        const copy = join(home, `${level}-copy`)
         cpSync(target, copy, { recursive: true })
         const inCopy = level === 'initiatives' ? join(copy, '2026-12-21-acme-billing') : join(copy, 'initiatives/2026-12-21-acme-billing')
         writeFileSync(
@@ -1613,6 +1613,56 @@ test('a demands folder swapped for a link is unreadable, and a move is refused w
     initiative: '2026-12-21-acme-billing', ref: movable, how: 'first', shown: view.priorityText,
   })) as WriteAnswer
   assert.equal(answer.ok, false)
+  assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), before)
+  await w.deactivate()
+})
+
+test('a demands folder that cannot be listed after a good read: a move is refused and priority.md keeps its items', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  chmodSync(join(initDir, 'demands'), 0o000)
+  try {
+    const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+    const view = (readAnswer.views as { unreadable: { file: string }[]; priorityText: string | null }[])[0]
+    assert.ok(view.unreadable.some((u) => u.file === 'demands/'), 'the folder that cannot be listed is told')
+    const before = readFileSync(join(initDir, 'priority.md'), 'utf8')
+    const answer = (await w.request('ini.priority.move', {
+      initiative: '2026-12-21-acme-billing', ref: 'backlog/20261221090100-a3f9c2', how: 'first', shown: view.priorityText,
+    })) as WriteAnswer
+    assert.deepEqual(answer, { ok: false, message: 'Not moved: a listed item cannot be read now.' })
+    assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), before)
+  } finally {
+    chmodSync(join(initDir, 'demands'), 0o755)
+  }
+  await w.deactivate()
+})
+
+test('a listed backlog item turned into a demand that cannot be read: not gone, and a move is refused', { skip: process.platform === 'win32' }, async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+  // The coordinator triaged the backlog item into demand 4-triaged, whose file is now a link
+  renameSync(join(initDir, 'backlog/20261221090100-a3f9c2.md'), join(home, 'triaged-backlog.md'))
+  writeFileSync(
+    join(home, '4-triaged.md'),
+    '---\nkind: demand\ntitle: Triaged\nfront: 1-module-a\nstate: queued\nfrom: backlog/20261221090100-a3f9c2\n---\n'
+  )
+  symlinkSync(join(home, '4-triaged.md'), join(initDir, 'demands/4-triaged.md'))
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priority: { ref: string; kind: string }[]; priorityText: string | null }[])[0]
+  const row = view.priority.find((r) => r.ref === 'backlog/20261221090100-a3f9c2')
+  assert.equal(row?.kind, 'unreadable')
+  const before = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing', ref: 'demands/3-report', how: 'down', shown: view.priorityText,
+  })) as WriteAnswer
+  assert.deepEqual(answer, { ok: false, message: 'Not moved: a listed item cannot be read now.' })
   assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), before)
   await w.deactivate()
 })

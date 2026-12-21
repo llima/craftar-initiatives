@@ -641,6 +641,7 @@ function readEntities<T>(
   try {
     entries = readdirSync(subfolderPath)
   } catch {
+    unreadable.push({ file: `${subfolderName}/`, reason: 'cannot be listed' })
     return []
   }
 

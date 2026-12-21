@@ -311,7 +311,7 @@ function buildPriority(
 ): PriorityRow[] {
   const result: PriorityRow[] = []
   // A listed item whose file, or whose folder, cannot be read: named by its file, never gone
-  const unreadableFile = (folder: string, id: string): string | null => {
+  const fileOf = (folder: string, id: string): string | null => {
     const file = `${folder}/${id}.md`
     return unreadable.some((u) => u.file === file || u.file === `${folder}/`) ? file : null
   }
@@ -334,6 +334,7 @@ function buildPriority(
   // Step 1: Walk the listed refs in order
   for (const r of priority.refs) {
     const refStr: Ref = `${r.folder}/${r.id}`
+    const badFile = fileOf(r.folder, r.id)
 
     if (placed.has(refStr)) {
       continue // Skip duplicates
@@ -352,9 +353,9 @@ function buildPriority(
           movable: demand.state !== 'done' && demand.state !== 'dropped',
           stale: demand.stale,
         })
-      } else if (unreadableFile(r.folder, r.id)) {
+      } else if (badFile) {
         placed.add(refStr)
-        result.push({ ref: refStr, kind: 'unreadable', id: r.id, file: unreadableFile(r.folder, r.id)!, movable: false })
+        result.push({ ref: refStr, kind: 'unreadable', id: r.id, file: badFile, movable: false })
       } else {
         // Demand does not exist: gone row
         placed.add(refStr)
@@ -379,15 +380,20 @@ function buildPriority(
           movable: true,
           stale: backlogItem.stale,
         })
-      } else if (unreadableFile(r.folder, r.id)) {
+      } else if (badFile) {
         placed.add(refStr)
-        result.push({ ref: refStr, kind: 'unreadable', id: r.id, file: unreadableFile(r.folder, r.id)!, movable: false })
+        result.push({ ref: refStr, kind: 'unreadable', id: r.id, file: badFile, movable: false })
       } else {
         // Backlog item does not exist: triaged, expand to demands with this `from`
         const fromKey = `backlog/${r.id}`
         const triaged = demandsByFrom.get(fromKey) ?? []
 
-        if (triaged.length === 0) {
+        const unreadableDemand = unreadable.find((u) => u.file.startsWith('demands/'))
+        if (triaged.length === 0 && unreadableDemand) {
+          // It may have become a demand that cannot be read now: say so, never gone
+          placed.add(refStr)
+          result.push({ ref: refStr, kind: 'unreadable', id: r.id, file: unreadableDemand.file, movable: false })
+        } else if (triaged.length === 0) {
           // No demands: gone row
           placed.add(refStr)
           result.push({

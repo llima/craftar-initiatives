@@ -330,20 +330,11 @@ export default function activate(orca: OrcaWorkerApi): void {
             return { ok: false, message: 'The order cannot be changed here.' }
           }
 
-          // Check if any listed ref points to an unreadable file (exists but cannot be read)
-          // A file that doesn't exist at all (reason: 'not found') is ok to drop.
-          if (folder.ok) {
-            const unreadableFiles = new Set(
-              folder.unreadable
-                .filter((u) => u.reason !== 'not found')
-                .map((u) => u.file)
-            )
-            for (const r of folder.priority.refs) {
-              const filePath = `${r.folder}/${r.id}.md`
-              if (unreadableFiles.has(filePath) || unreadableFiles.has(`${r.folder}/`)) {
-                return { ok: false, message: 'Not moved: a listed item cannot be read now.' }
-              }
-            }
+          // Anything under demands/ or backlog/ that cannot be read may hold a listed item's place
+          // (its own file, its folder, or the demand a listed backlog item was turned into): the
+          // order waits, so no item is dropped from priority.md. A file that does not exist may go.
+          if (folder.ok && folder.unreadable.some((u) => u.reason !== 'not found' && /^(demands|backlog)\//.test(u.file))) {
+            return { ok: false, message: 'Not moved: a listed item cannot be read now.' }
           }
 
           // Check ref is a movable row
