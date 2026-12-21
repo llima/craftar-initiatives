@@ -185,7 +185,10 @@ function readInitiativeFile(
   if (!isInteger(schemaStr)) {
     return { ok: false, reason: schemaStr === undefined ? 'missing schema' : 'bad schema', content }
   }
-  const schema = parseInt(schemaStr, 10) || 1  // treat schema 0 as 1
+  const schema = parseInt(schemaStr, 10)
+  if (schema < 1) {
+    return { ok: false, reason: 'bad schema', content }
+  }
 
   // kind: must be 'initiative'
   const kind = getString(keys, 'kind')
@@ -458,7 +461,10 @@ function readBacklogFile(filePath: string, id: string): ReadResult<Backlog> {
   if (!isInteger(schemaStr)) {
     return { ok: false, reason: schemaStr === undefined ? 'missing schema' : 'bad schema', content }
   }
-  const schema = parseInt(schemaStr, 10) || 1  // treat schema 0 as 1
+  const schema = parseInt(schemaStr, 10)
+  if (schema < 1) {
+    return { ok: false, reason: 'bad schema', content }
+  }
 
   // kind: must be 'backlog'
   const kind = getString(keys, 'kind')
@@ -546,7 +552,10 @@ function readPriorityFile(filePath: string): PriorityReadResult {
   if (!isInteger(schemaStr)) {
     return { ok: false, reason: schemaStr === undefined ? 'missing schema' : 'bad schema', content }
   }
-  const schema = parseInt(schemaStr, 10) || 1  // treat schema 0 as 1
+  const schema = parseInt(schemaStr, 10)
+  if (schema < 1) {
+    return { ok: false, reason: 'bad schema', content }
+  }
 
   // kind: must be 'priority'
   const kind = getString(keys, 'kind')

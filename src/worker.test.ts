@@ -1430,3 +1430,31 @@ test('two ini.backlog.add started without awaiting: second runs after first (wri
 
   await w.deactivate()
 })
+
+test('schema 0 makes initiative.md unreadable and both writes refuse', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    '---\nschema: 0\nkind: initiative\ntitle: Zero\ndate: 2026-12-21\nstate: open\nrun: 2026-12-21-acme-billing\n---\n'
+  )
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { writable: unknown; priorityText: string | null }[])[0]
+  assert.notEqual(view.writable, true)
+  assert.notEqual(view.writable, 'paused')
+  const { readdirSync } = await import('node:fs')
+  const backlogBefore = readdirSync(join(initDir, 'backlog'))
+  const priorityBefore = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  const add = (await w.request('ini.backlog.add', { initiative: '2026-12-21-acme-billing', text: 'X.' })) as WriteAnswer
+  const move = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing', ref: 'demands/3-report', how: 'first', shown: view.priorityText,
+  })) as WriteAnswer
+  assert.equal(add.ok, false)
+  assert.equal(move.ok, false)
+  assert.deepEqual(readdirSync(join(initDir, 'backlog')), backlogBefore)
+  assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), priorityBefore)
+  await w.deactivate()
+})
