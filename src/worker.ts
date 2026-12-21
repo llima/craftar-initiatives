@@ -121,6 +121,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     orca.panels.handle('ini.read', async () => {
       await loadSettings()
 
+      // Clear known on every read (forget shown ids)
+      known.clear()
+
       // 1. Read workspace context
       let ctx: { workspaceId?: unknown; branch?: string; displayName?: string } | null
       try {
@@ -179,7 +182,6 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
 
       // 6. Update known map and build panel views
-      known.clear()
       const panelViews: PanelView[] = []
       for (const v of views) {
         known.set(v.id, v.dir)

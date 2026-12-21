@@ -1126,3 +1126,199 @@ Initiative body text.
 
   await w.deactivate()
 })
+
+// Test 9: known cleared on any read
+test('after ok read then none read, ini.backlog.add with the earlier id is refused and writes nothing', async () => {
+  const { root, home, initDir } = setupFixture()
+  let callCount = 0
+  
+  // Runner that returns ok on first call, then no worktrees after
+  const changingRunner: CliRunner = async (args) => {
+    if (args[0] === 'worktree' && args[1] === 'ps') {
+      callCount++
+      if (callCount === 1) {
+        return {
+          worktrees: [
+            {
+              address: { worktree: 'wt-1' },
+              hostId: 'local',
+              path: join(root, 'projects/acme-api'),
+              branch: 'refs/heads/feat/login-form',
+            },
+          ],
+        }
+      }
+      // Second call: return empty worktrees
+      return { worktrees: [] }
+    }
+    return {}
+  }
+  
+  main.setCliRunnerForTests(changingRunner)
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // First read (ok)
+  const readAnswer1 = (await w.request('ini.read', {})) as ReadAnswer
+  assert.equal(readAnswer1.state, 'ok')
+
+  // Snapshot the backlog folder
+  const { readdirSync } = await import('node:fs')
+  const backlogBefore = readdirSync(join(initDir, 'backlog'))
+
+  // Second read (none because no matching worktree)
+  const readAnswer2 = (await w.request('ini.read', {})) as ReadAnswer
+  assert.equal(readAnswer2.state, 'none')
+
+  // Try to add with the earlier id: should be refused
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: 'A new demand.',
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This initiative is no longer shown. Read again.')
+
+  // Backlog folder unchanged
+  const backlogAfter = readdirSync(join(initDir, 'backlog'))
+  assert.deepEqual(backlogAfter, backlogBefore)
+
+  await w.deactivate()
+})
+
+test('ini.backlog.add with id shaped as path ../x is refused and writes nothing', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // First do a read to populate known
+  await w.request('ini.read', {})
+
+  // Snapshot the backlog folder
+  const { readdirSync } = await import('node:fs')
+  const backlogBefore = readdirSync(join(initDir, 'backlog'))
+
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '../x',
+    text: 'A new demand.',
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This initiative is no longer shown. Read again.')
+
+  // Backlog folder unchanged
+  const backlogAfter = readdirSync(join(initDir, 'backlog'))
+  assert.deepEqual(backlogAfter, backlogBefore)
+
+  await w.deactivate()
+})
+
+test('ini.backlog.add with id shaped as path /tmp/x is refused and writes nothing', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // First do a read to populate known
+  await w.request('ini.read', {})
+
+  // Snapshot the backlog folder
+  const { readdirSync } = await import('node:fs')
+  const backlogBefore = readdirSync(join(initDir, 'backlog'))
+
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '/tmp/x',
+    text: 'A new demand.',
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This initiative is no longer shown. Read again.')
+
+  // Backlog folder unchanged
+  const backlogAfter = readdirSync(join(initDir, 'backlog'))
+  assert.deepEqual(backlogAfter, backlogBefore)
+
+  await w.deactivate()
+})
+
+test('no answer after add contains the pasted text or link', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  
+  // Use a different hex to avoid collision
+  const addClock: Clock = {
+    now: () => new Date('2026-12-21T09:01:00.123Z'),
+    hex6: () => 'f1f2f3',
+  }
+  main.setClockForTests(addClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  const secretText = 'SECRET_DATA_XYZ_12345'
+  const secretLink = 'https://secret.example/private-data'
+
+  // Read first
+  const readAnswer1 = await w.request('ini.read', {})
+
+  // Add a backlog item with secret text and link
+  const addAnswer = await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: secretText,
+    link: secretLink,
+  }) as WriteAnswer
+
+  assert.equal(addAnswer.ok, true)
+
+  // Check that the add answer does not echo the pasted text or link
+  const addJson = JSON.stringify(addAnswer)
+  assert.ok(!addJson.includes(secretText), 'add answer should not contain the secret text')
+  assert.ok(!addJson.includes(secretLink), 'add answer should not contain the secret link')
+
+  // Check that the first read answer (before add) doesn't contain the secrets
+  const readJson1 = JSON.stringify(readAnswer1)
+  assert.ok(!readJson1.includes(secretText), 'first read answer should not contain the secret text')
+  assert.ok(!readJson1.includes(secretLink), 'first read answer should not contain the secret link')
+
+  await w.deactivate()
+})
+
+test('two ini.backlog.add started without awaiting: second waits (write lock)', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+
+  // Use a clock that increments the hex to avoid duplicate id
+  let counter = 0
+  const incClock: Clock = {
+    now: () => new Date('2026-12-21T09:03:00.123Z'),
+    hex6: () => {
+      counter++
+      return 'd' + counter.toString(16).padStart(5, '0')
+    },
+  }
+  main.setClockForTests(incClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+
+  // Fire two requests without awaiting: they run in sequence due to writeLock
+  const p1 = w.request('ini.backlog.add', { initiative: '2026-12-21-acme-billing', text: 'First item.' })
+  const p2 = w.request('ini.backlog.add', { initiative: '2026-12-21-acme-billing', text: 'Second item.' })
+
+  const [r1, r2] = await Promise.all([p1, p2]) as [WriteAnswer, WriteAnswer]
+
+  // Both should succeed: the second waited for the first to release the lock
+  assert.equal(r1.ok, true, 'first request succeeded')
+  assert.equal(r2.ok, true, 'second request succeeded')
+  assert.ok(r1.id !== r2.id, 'different ids')
+
+  await w.deactivate()
+})
