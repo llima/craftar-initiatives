@@ -995,6 +995,114 @@ Initiative body text.
   await w.deactivate()
 })
 
+test('ini.priority.move refuses when a listed demand is a symlink with no cache', { skip: process.platform === 'win32' }, async () => {
+  // This tests the case where a demand file listed in priority.md is a symlink
+  // and has never been read successfully (no cache), so the move should be refused.
+  const home = tempDir()
+  const root = join(home, 'root')
+  mkdirSync(root)
+  mkdirSync(join(root, '.git'))
+
+  // Create initiative folder
+  const initDir = join(root, 'docs/initiatives/2026-12-21-acme-billing')
+  mkdirSync(initDir, { recursive: true })
+  mkdirSync(join(initDir, 'fronts'))
+  mkdirSync(join(initDir, 'demands'))
+  mkdirSync(join(initDir, 'backlog'))
+
+  // initiative.md
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    `---
+schema: 1
+kind: initiative
+title: Test initiative
+date: 2026-12-21
+state: open
+---
+`
+  )
+
+  // Create a valid demand that IS readable
+  writeFileSync(
+    join(initDir, 'demands/1-valid.md'),
+    `---
+kind: demand
+title: Valid Demand
+front: none
+state: queued
+---
+`
+  )
+
+  // Create a symlink demand (unreadable from the start)
+  const { symlinkSync } = await import('node:fs')
+  symlinkSync('/nonexistent/target', join(initDir, 'demands/2-broken.md'))
+
+  // priority.md lists the symlink demand
+  const priorityContent = `---
+schema: 1
+kind: priority
+updated: 2026-12-21T09:00:00Z
+by: plugin
+---
+- demands/1-valid
+- demands/2-broken
+`
+  writeFileSync(join(initDir, 'priority.md'), priorityContent)
+
+  // Create worktree
+  mkdirSync(join(root, 'projects/acme-api/.git'), { recursive: true })
+
+  const runner: CliRunner = async (args) => {
+    if (args[0] === 'worktree' && args[1] === 'ps') {
+      return {
+        worktrees: [
+          {
+            address: { worktree: 'wt-1' },
+            hostId: 'local',
+            path: join(root, 'projects/acme-api'),
+            branch: 'refs/heads/feat/login-form',
+          },
+        ],
+      }
+    }
+    return {}
+  }
+
+  main.setCliRunnerForTests(runner)
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // Read to get the priorityText (this is the FIRST read, so no cache for the broken demand)
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  assert.equal(readAnswer.state, 'ok')
+  const view = (readAnswer.views as { priorityText: string | null }[])[0]
+  const shown = view.priorityText
+
+  // Snapshot priority.md bytes
+  const priorityBefore = readFileSync(join(initDir, 'priority.md'))
+
+  // Try to move the valid demand
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing',
+    ref: 'demands/1-valid',
+    how: 'first',
+    shown,
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'Not moved: a listed item cannot be read now.')
+
+  // priority.md bytes unchanged
+  const priorityAfter = readFileSync(join(initDir, 'priority.md'))
+  assert.deepEqual(priorityAfter, priorityBefore)
+
+  await w.deactivate()
+})
+
 test('ini.backlog.add with paused initiative succeeds', async () => {
   const { root, home, initDir } = setupFixture()
   main.setCliRunnerForTests(mockCliRunner(root))

@@ -315,6 +315,22 @@ export default function activate(orca: OrcaWorkerApi): void {
             return { ok: false, message: 'The order cannot be changed here.' }
           }
 
+          // Check if any listed ref points to an unreadable file (exists but cannot be read)
+          // A file that doesn't exist at all (reason: 'not found') is ok to drop.
+          if (folder.ok) {
+            const unreadableFiles = new Set(
+              folder.unreadable
+                .filter((u) => u.reason !== 'not found')
+                .map((u) => u.file)
+            )
+            for (const r of folder.priority.refs) {
+              const filePath = `${r.folder}/${r.id}.md`
+              if (unreadableFiles.has(filePath)) {
+                return { ok: false, message: 'Not moved: a listed item cannot be read now.' }
+              }
+            }
+          }
+
           // Check ref is a movable row
           const priorityRow = view.priority.find((r) => r.ref === ref)
           if (!priorityRow || !priorityRow.movable) {
