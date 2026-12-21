@@ -29,9 +29,9 @@ function minimalView(overrides: Partial<PanelView> = {}): PanelView {
     noDemand: [],
     backlog: [],
     priority: [
-      { ref: 'demands/1-report', kind: 'demand', id: '1-report', title: 'Report', state: 'queued', movable: true },
-      { ref: 'demands/2-review', kind: 'demand', id: '2-review', title: 'Review', state: 'queued', movable: true },
-      { ref: 'demands/3-report', kind: 'demand', id: '3-report', title: 'Report 3', state: 'queued', movable: true },
+      { ref: 'demands/1-report', kind: 'demand', id: '1-report', title: 'Report', state: 'queued', movable: true, stale: false },
+      { ref: 'demands/2-review', kind: 'demand', id: '2-review', title: 'Review', state: 'queued', movable: true, stale: false },
+      { ref: 'demands/3-report', kind: 'demand', id: '3-report', title: 'Report 3', state: 'queued', movable: true, stale: false },
     ],
     unreadable: [],
     priorityText: '---\nschema: 1\nkind: priority\nupdated: 2026-12-21T10:00:00Z\nby: plugin\n---\n- demands/1-report\n- demands/2-review\n- demands/3-report\n',

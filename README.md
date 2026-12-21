@@ -15,7 +15,7 @@ Not published yet. Requires Orca 1.4.314 or later. The CLI is `orca-ide` on Linu
 
 ## What it reads
 
-The initiative folders under `docs/initiatives/` (read only, links never followed).
+The initiative folders under `docs/initiatives/` (read only, links never followed). It also reads `.git` and `.git/commondir` to find the main checkout from a worktree, by lstat and at most 256 KiB, never above home and at most 32 levels up.
 
 ## Settings
 

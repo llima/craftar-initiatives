@@ -42,7 +42,6 @@ const saveMessages: Map<string, string> = new Map()
 const priorityMessages: Map<string, string> = new Map()
 
 // Draw shell once
-const worktreeName = '' // Will be updated on first read
 document.body.innerHTML = shellHtml(null)
 
 const content = document.getElementById('content')!
@@ -104,14 +103,6 @@ async function read(): Promise<void> {
       void read()
     }
   }
-}
-
-/** Update the shell header with worktree name. */
-function updateShell(): void {
-  if (!currentAnswer) return
-  const wt = 'worktree' in currentAnswer ? currentAnswer.worktree : null
-  document.body.innerHTML = shellHtml(wt)
-  // Re-get content element after innerHTML change
 }
 
 /** Get current form values for an initiative. */

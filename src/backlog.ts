@@ -29,8 +29,8 @@ export function backlogId(d: Date, hex: string): string {
   return `${y}${mo}${da}${h}${mi}${s}-${hex}`
 }
 
-// Control characters in U+0000 to U+001F or U+007F, except \n (U+000A) and \t (U+0009)
-const CONTROL_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/
+// Control characters in U+0000 to U+001F, U+007F, or U+0080 to U+009F (C1 controls), except \n (U+000A) and \t (U+0009)
+const CONTROL_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\x80-\x9F]/
 
 /**
  * Validate and normalize text and link input.

@@ -67,6 +67,7 @@ describe('escaping: XSS and special characters', () => {
       backlog: [
         {
           id: 'b1',
+          stale: false,
           state: 'new',
           label: 'Test <script>alert(1)</script>',
           link: 'https://acme.example/<test>&"test"',
@@ -81,6 +82,7 @@ describe('escaping: XSS and special characters', () => {
           title: "Test \"quotes\" & 'apostrophes'",
           state: 'new',
           movable: true,
+          stale: false,
         },
       ],
     })
@@ -110,7 +112,7 @@ describe('backlog links', () => {
   test('a backlog link https://acme.example/x appears as text and the HTML holds no <a at all', () => {
     const view = minimalView({
       backlog: [
-        { id: 'b1', state: 'new', label: 'Test item', link: 'https://acme.example/x' },
+        { id: 'b1', stale: false, state: 'new', label: 'Test item', link: 'https://acme.example/x' },
       ],
     })
     const html = viewHtml(okAnswer([view]))
@@ -221,9 +223,9 @@ describe('priority buttons', () => {
     const view = minimalView({
       priorityWritable: true,
       priority: [
-        { ref: 'demands/1-first', kind: 'demand', id: '1-first', title: 'First', state: 'queued', movable: true },
-        { ref: 'demands/2-middle', kind: 'demand', id: '2-middle', title: 'Middle', state: 'queued', movable: true },
-        { ref: 'demands/3-last', kind: 'demand', id: '3-last', title: 'Last', state: 'queued', movable: true },
+        { ref: 'demands/1-first', kind: 'demand', id: '1-first', title: 'First', state: 'queued', movable: true, stale: false },
+        { ref: 'demands/2-middle', kind: 'demand', id: '2-middle', title: 'Middle', state: 'queued', movable: true, stale: false },
+        { ref: 'demands/3-last', kind: 'demand', id: '3-last', title: 'Last', state: 'queued', movable: true, stale: false },
         { ref: 'demands/9-gone', kind: 'gone', id: '9-gone', movable: false },
       ],
     })
@@ -248,7 +250,7 @@ describe('priority buttons', () => {
     const noWriteView = minimalView({
       priorityWritable: false,
       priority: [
-        { ref: 'demands/1-first', kind: 'demand', id: '1-first', title: 'First', state: 'queued', movable: true },
+        { ref: 'demands/1-first', kind: 'demand', id: '1-first', title: 'First', state: 'queued', movable: true, stale: false },
       ],
     })
     const noWriteHtml = viewHtml(okAnswer([noWriteView]))
@@ -263,7 +265,7 @@ describe('priority buttons', () => {
     const view = minimalView({
       priorityWritable: true,
       priority: [
-        { ref: 'demands/test-with-"quotes"' as `demands/${string}`, kind: 'demand', id: 'test-with-"quotes"', title: 'Test', state: 'queued', movable: true },
+        { ref: 'demands/test-with-"quotes"' as `demands/${string}`, kind: 'demand', id: 'test-with-"quotes"', title: 'Test', state: 'queued', movable: true, stale: false },
       ],
     })
     const html = viewHtml(okAnswer([view]))

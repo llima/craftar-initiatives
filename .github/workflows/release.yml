@@ -164,7 +164,7 @@ jobs:
             echo "git ls-remote failed with exit code $code"
             exit 1
           fi
-          # Craftar Initiatives' CLI guard, as in craftar-orca. --target already ties the tag to the tested commit; this refuses a run whose
+          # craftar's CLI guard, as in craftar-orca. --target already ties the tag to the tested commit; this refuses a run whose
           # commit was no longer the tip of main when ci finished (GITHUB_SHA, fixed when the event fired, kept on a re-run), so a
           # version is released from the newest tip's run, never from an older commit that a newer push has passed.
           if [ "${GITHUB_SHA:-}" != "$HEAD_SHA" ]; then

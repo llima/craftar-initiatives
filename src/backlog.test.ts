@@ -155,6 +155,10 @@ test('checkInput validates text correctly', () => {
   // Control character
   assert.deepEqual(checkInput('a\u0007b', null), { ok: false, message: 'The text holds a control character.' })
 
+  // C1 control characters U+0080-U+009F
+  assert.deepEqual(checkInput('a\u0080b', null), { ok: false, message: 'The text holds a control character.' })
+  assert.deepEqual(checkInput('a\u009Fb', null), { ok: false, message: 'The text holds a control character.' })
+
   // \r\n becomes \n
   const withCRLF = checkInput('a\r\nb', null)
   assert(withCRLF.ok)
