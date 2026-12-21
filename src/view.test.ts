@@ -298,7 +298,7 @@ describe('buildViews', () => {
       initiative: { date: '2026-12-21', state: 'paused' },
     })
     const vPaused = buildViews([fPaused], null)[0]
-    assert.equal(vPaused.writable, true)
+    assert.equal(vPaused.writable, 'paused')
 
     // priorityWritable: false when priority.writable is false
     const fPrioNotWritable = okFolder({

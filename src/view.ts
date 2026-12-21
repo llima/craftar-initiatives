@@ -15,7 +15,7 @@ export type View = {
   ok: boolean
   initiative?: Initiative
   matchedFront: string | null
-  writable: false | 'closing' | 'newer schema' | 'unreadable' | true
+  writable: false | 'closing' | 'newer schema' | 'unreadable' | 'paused' | true
   priorityWritable: boolean
   fronts: { front: Front; matched: boolean; parallel: boolean; demands: { demand: Demand; plans: Plan[] }[] }[]
   noFront: { demand: Demand; plans: Plan[] }[]
@@ -114,6 +114,9 @@ function computeWritable(folder: Folder): View['writable'] {
   }
   if (folder.initiative.state === 'closing') {
     return 'closing'
+  }
+  if (folder.initiative.state === 'paused') {
+    return 'paused'
   }
   return true
 }
@@ -272,7 +275,7 @@ function buildView(
   }))
 
   // Build priority array
-  const priorityWritable = writable === true && priority.writable
+  const priorityWritable = (writable === true || writable === 'paused') && priority.writable
   const viewPriority = buildPriority(priority, demands, backlog)
 
   return {

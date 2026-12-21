@@ -322,6 +322,61 @@ describe('esc function', () => {
 })
 
 // Test: a view whose front state is <b>x</b> shows &lt;b&gt;x&lt;/b&gt;
+describe('paused and stale writable notes', () => {
+  test('a paused view shows the paused notice and its New form is enabled', () => {
+    const view = minimalView({
+      writable: 'paused' as PanelView['writable'],
+      initiative: {
+        id: '2026-12-21-acme-billing',
+        schema: 1,
+        title: 'Acme Billing',
+        date: '2026-12-21',
+        state: 'paused',
+        body: '',
+        stale: false,
+        readOnly: false,
+      },
+    })
+    const html = viewHtml(okAnswer([view]))
+
+    // Check the paused notice appears
+    assert.ok(html.includes('Paused: writes still allowed.'), 'paused notice present')
+
+    // Check the New form is enabled (not disabled)
+    const textareaMatch = html.match(/<textarea[^>]*>/g)
+    const inputMatch = html.match(/<input[^>]*type="url"[^>]*>/g)
+    const saveMatch = html.match(/<button[^>]*data-save[^>]*>/g)
+    assert.ok(textareaMatch && !textareaMatch[0].includes('disabled'), 'textarea not disabled when paused')
+    assert.ok(inputMatch && !inputMatch[0].includes('disabled'), 'input not disabled when paused')
+    assert.ok(saveMatch && !saveMatch[0].includes('disabled'), 'save button not disabled when paused')
+  })
+
+  test('a stale view shows the stale notice, not the unreadable one, and Save is disabled', () => {
+    const view = minimalView({
+      writable: 'unreadable',
+      initiative: {
+        id: '2026-12-21-acme-billing',
+        schema: 1,
+        title: 'Acme Billing',
+        date: '2026-12-21',
+        state: 'open',
+        body: '',
+        stale: true,
+        readOnly: false,
+      },
+    })
+    const html = viewHtml(okAnswer([view]))
+
+    // Check the stale notice appears, not the unreadable one
+    assert.ok(html.includes('Being written: showing the last good read.'), 'stale notice present')
+    assert.ok(!html.includes('initiative.md cannot be read right now.'), 'unreadable notice absent')
+
+    // Check the Save button is disabled (writable is not true)
+    const saveMatch = html.match(/<button[^>]*data-save[^>]*>/g)
+    assert.ok(saveMatch && saveMatch[0].includes('disabled'), 'save button disabled when stale')
+  })
+})
+
 describe('state value escaping', () => {
   test('a front with state <b>x</b> shows it escaped', () => {
     // Build a view with a front that has a malicious state value (simulated)

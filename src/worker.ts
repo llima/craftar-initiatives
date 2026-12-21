@@ -241,6 +241,7 @@ export default function activate(orca: OrcaWorkerApi): void {
           if (view.writable === 'newer schema') {
             return { ok: false, message: 'This initiative needs a newer Craftar Initiatives.' }
           }
+          // paused is writable, so continue
 
           // Create backlog item
           return createBacklog(dir, text, link, getClock())

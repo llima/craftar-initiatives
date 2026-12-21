@@ -13,7 +13,7 @@ export type PanelView = {
   ok: boolean
   initiative?: Omit<Initiative, 'dir'> // dir removed by worker
   matchedFront: string | null
-  writable: false | 'closing' | 'newer schema' | 'unreadable' | true
+  writable: false | 'closing' | 'newer schema' | 'unreadable' | 'paused' | true
   priorityWritable: boolean
   fronts: { front: Front; matched: boolean; parallel: boolean; demands: { demand: Demand; plans: Plan[] }[] }[]
   noFront: { demand: Demand; plans: Plan[] }[]
@@ -82,17 +82,20 @@ export function errorHtml(answer: PanelErrorAnswer): string {
 
 /** The writable note for a view, if any. */
 function writableNote(view: PanelView): string {
+  if (view.writable === 'paused') {
+    return '<div class="note">Paused: writes still allowed.</div>'
+  }
   if (view.writable === 'closing') {
     return '<div class="note">Closing: new items go to the next initiative.</div>'
   }
   if (view.writable === 'newer schema') {
     return '<div class="note">Read only: this initiative needs a newer Craftar Initiatives.</div>'
   }
-  if (view.writable === 'unreadable') {
-    return '<div class="note">initiative.md cannot be read right now.</div>'
-  }
   if (view.initiative?.stale) {
     return '<div class="note">Being written: showing the last good read.</div>'
+  }
+  if (view.writable === 'unreadable') {
+    return '<div class="note">initiative.md cannot be read right now.</div>'
   }
   return ''
 }
@@ -271,7 +274,7 @@ function unreadableHtml(unreadable: Unreadable[]): string {
 
 /** Render the new item form. */
 function newItemHtml(initiativeId: string, writable: PanelView['writable']): string {
-  const disabled = writable !== true ? ' disabled' : ''
+  const disabled = writable !== true && writable !== 'paused' ? ' disabled' : ''
   return `<div class="new-item">
 <h3>New item</h3>
 <textarea maxlength="16000" placeholder="Describe the item..."${disabled}></textarea>
