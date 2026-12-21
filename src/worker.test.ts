@@ -1578,3 +1578,41 @@ test('a stale priority.md: moves are not offered, the initiative is not marked, 
   assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), before)
   await w.deactivate()
 })
+
+test('a listed demand that cannot be read shows as unreadable by its file name, not gone', { skip: process.platform === 'win32' }, async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+  // Before any read, so no last good read exists
+  renameSync(join(initDir, 'demands/3-report.md'), join(home, '3-report.md'))
+  symlinkSync(join(home, '3-report.md'), join(initDir, 'demands/3-report.md'))
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const rows = (readAnswer.views as { priority: { ref: string; kind: string; file?: string; movable: boolean }[] }[])[0].priority
+  const row = rows.find((r) => r.ref === 'demands/3-report')
+  assert.deepEqual(row && { kind: row.kind, file: row.file, movable: row.movable }, { kind: 'unreadable', file: 'demands/3-report.md', movable: false })
+  await w.deactivate()
+})
+
+test('a demands folder swapped for a link is unreadable, and a move is refused without dropping its items', { skip: process.platform === 'win32' }, async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+  cpSync(join(initDir, 'demands'), join(home, 'demands-copy'), { recursive: true })
+  renameSync(join(initDir, 'demands'), join(home, 'demands-moved'))
+  symlinkSync(join(home, 'demands-copy'), join(initDir, 'demands'))
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { unreadable: { file: string }[]; priorityText: string | null; priority: { ref: string }[] }[])[0]
+  assert.ok(view.unreadable.some((u) => u.file === 'demands/'), 'the linked folder is listed as unreadable')
+  const before = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  const movable = view.priority.find((r) => r.ref.startsWith('backlog/'))?.ref ?? 'demands/3-report'
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing', ref: movable, how: 'first', shown: view.priorityText,
+  })) as WriteAnswer
+  assert.equal(answer.ok, false)
+  assert.equal(readFileSync(join(initDir, 'priority.md'), 'utf8'), before)
+  await w.deactivate()
+})

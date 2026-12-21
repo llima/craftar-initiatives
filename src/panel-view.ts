@@ -236,6 +236,10 @@ function priorityHtml(
       html += `<li class="gone">gone: ${esc(row.ref)}</li>`
       continue
     }
+    if (row.kind === 'unreadable') {
+      html += `<li class="gone">cannot be read: ${esc(row.file)}</li>`
+      continue
+    }
 
     const isFirst = row.ref === firstMovableRef
     const isLast = row.ref === lastMovableRef

@@ -340,7 +340,7 @@ export default function activate(orca: OrcaWorkerApi): void {
             )
             for (const r of folder.priority.refs) {
               const filePath = `${r.folder}/${r.id}.md`
-              if (unreadableFiles.has(filePath)) {
+              if (unreadableFiles.has(filePath) || unreadableFiles.has(`${r.folder}/`)) {
                 return { ok: false, message: 'Not moved: a listed item cannot be read now.' }
               }
             }

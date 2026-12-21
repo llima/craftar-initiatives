@@ -626,6 +626,13 @@ function readEntities<T>(
 ): T[] {
   const subfolderPath = join(initDir, subfolderName)
   if (!isRealDirectory(subfolderPath)) {
+    // Absent is fine; anything else in its place (a link, a file) is told, never read through
+    try {
+      lstatSync(subfolderPath)
+      unreadable.push({ file: `${subfolderName}/`, reason: 'not a plain folder' })
+    } catch {
+      // absent
+    }
     return []
   }
 

@@ -8,6 +8,7 @@ export type PriorityRow =
   | { ref: Ref; kind: 'demand'; id: string; title: string; state: string; movable: boolean; stale: boolean; via?: string }
   | { ref: Ref; kind: 'backlog'; id: string; title: string; state: 'new' | 'seen'; movable: true; stale: boolean }
   | { ref: Ref; kind: 'gone'; id: string; movable: false }
+  | { ref: Ref; kind: 'unreadable'; id: string; file: string; movable: false }
 
 export type View = {
   id: string
@@ -279,7 +280,7 @@ function buildView(
 
   // Build priority array
   const priorityWritable = (writable === true || writable === 'paused') && priority.writable && !priority.stale
-  const viewPriority = buildPriority(priority, demands, backlog)
+  const viewPriority = buildPriority(priority, demands, backlog, unreadable)
 
   return {
     id: folder.id,
@@ -305,9 +306,15 @@ function buildView(
 function buildPriority(
   priority: Priority,
   demands: Demand[],
-  backlog: Backlog[]
+  backlog: Backlog[],
+  unreadable: Unreadable[]
 ): PriorityRow[] {
   const result: PriorityRow[] = []
+  // A listed item whose file, or whose folder, cannot be read: named by its file, never gone
+  const unreadableFile = (folder: string, id: string): string | null => {
+    const file = `${folder}/${id}.md`
+    return unreadable.some((u) => u.file === file || u.file === `${folder}/`) ? file : null
+  }
   const placed = new Set<string>() // Track placed refs
 
   // Build maps for quick lookup
@@ -345,6 +352,9 @@ function buildPriority(
           movable: demand.state !== 'done' && demand.state !== 'dropped',
           stale: demand.stale,
         })
+      } else if (unreadableFile(r.folder, r.id)) {
+        placed.add(refStr)
+        result.push({ ref: refStr, kind: 'unreadable', id: r.id, file: unreadableFile(r.folder, r.id)!, movable: false })
       } else {
         // Demand does not exist: gone row
         placed.add(refStr)
@@ -369,6 +379,9 @@ function buildPriority(
           movable: true,
           stale: backlogItem.stale,
         })
+      } else if (unreadableFile(r.folder, r.id)) {
+        placed.add(refStr)
+        result.push({ ref: refStr, kind: 'unreadable', id: r.id, file: unreadableFile(r.folder, r.id)!, movable: false })
       } else {
         // Backlog item does not exist: triaged, expand to demands with this `from`
         const fromKey = `backlog/${r.id}`
