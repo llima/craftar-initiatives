@@ -213,30 +213,45 @@ test('fs/promises is not imported by any .ts file under src/', () => {
   assert.deepEqual(offenders, [], 'no file under src/ may import fs/promises')
 })
 
-test('link( and rename( patterns appear only in backlog.ts and priority.ts', () => {
-  const srcFiles = files(join(ROOT, 'src'))
-    .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f))
+// The file system names a source file may take, outside the two write files: reads only.
+// Guarding the import catches every write form at once (sync, callback, promise, a namespace).
+const READ_ONLY_FS = new Set(['lstatSync', 'readdirSync', 'readFileSync', 'existsSync', 'statSync'])
 
-  const allowedFiles = new Set([
-    join(ROOT, 'src/backlog.ts'),
-    join(ROOT, 'src/priority.ts'),
-  ])
-
-  const offenders: string[] = []
-  for (const f of srcFiles) {
-    if (allowedFiles.has(f)) continue
-    const content = readFileSync(f, 'utf8')
-    // Check for link( not preceded by Sync
-    if (/[^a-zA-Z]link\(/.test(content) && !/linkSync\(/.test(content)) {
-      offenders.push(`${relative(ROOT, f)}: contains link(`)
-    }
-    // Check for rename( not preceded by Sync  
-    if (/[^a-zA-Z]rename\(/.test(content) && !/renameSync\(/.test(content)) {
-      offenders.push(`${relative(ROOT, f)}: contains rename(`)
+function fsWriteImports(source: string): string[] {
+  const found: string[] = []
+  const fsModule = `['"](?:node:)?fs(?:/promises)?['"]`
+  // import { a, b as c } from 'node:fs'
+  for (const m of source.matchAll(new RegExp(`import\\s*(?:type\\s*)?\\{([^}]*)\\}\\s*from\\s*${fsModule}`, 'g'))) {
+    for (const part of m[1].split(',')) {
+      const name = part.trim().split(/\s+as\s+/)[0].trim()
+      if (name && !READ_ONLY_FS.has(name)) found.push(name)
     }
   }
+  // import fs from, import * as fs from, require('fs'), import('fs')
+  if (new RegExp(`import\\s+(?:\\*\\s+as\\s+)?\\w+\\s*(?:,\\s*\\{[^}]*\\})?\\s*from\\s*${fsModule}`).test(source)) found.push('a whole module import')
+  if (new RegExp(`(?:require|import)\\(\\s*${fsModule}\\s*\\)`).test(source)) found.push('a require or dynamic import')
+  return found
+}
 
-  assert.deepEqual(offenders, [], 'link( and rename( may appear only in src/backlog.ts and src/priority.ts')
+test('outside backlog.ts and priority.ts, a source file imports only read functions from node:fs', () => {
+  const allowedFiles = new Set([join(ROOT, 'src/backlog.ts'), join(ROOT, 'src/priority.ts')])
+  const offenders: string[] = []
+  for (const f of files(join(ROOT, 'src')).filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f))) {
+    if (allowedFiles.has(f)) continue
+    for (const name of fsWriteImports(readFileSync(f, 'utf8'))) offenders.push(`${relative(ROOT, f)}: ${name}`)
+  }
+  assert.deepEqual(offenders, [])
+})
+
+test('the fs import guard catches every write form (control on samples)', () => {
+  assert.deepEqual(fsWriteImports("import { appendFileSync, readFileSync } from 'node:fs'"), ['appendFileSync'])
+  assert.deepEqual(fsWriteImports("import { symlink as s } from 'fs'"), ['symlink'])
+  assert.deepEqual(fsWriteImports("import { rm } from 'node:fs" + "/promises'"), ['rm'])
+  assert.deepEqual(fsWriteImports("import * as fs from 'node:fs'"), ['a whole module import'])
+  assert.deepEqual(fsWriteImports("import fs from 'fs'"), ['a whole module import'])
+  assert.deepEqual(fsWriteImports("const fs = require('node:fs')"), ['a require or dynamic import'])
+  assert.deepEqual(fsWriteImports("const fs = await import('node:fs')"), ['a require or dynamic import'])
+  assert.deepEqual(fsWriteImports("import { lstatSync, readdirSync } from 'node:fs'"), [])
 })
 
 // Pin that "Another save is running." cannot be reached: no await between writeLock = true and finally
