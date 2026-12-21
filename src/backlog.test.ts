@@ -1,7 +1,7 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync, symlinkSync, existsSync, chmodSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, symlinkSync, existsSync, chmodSync, unlinkSync } from 'node:fs'
+import { join, dirname } from 'node:path'
 import { tempDir, removeTempDirs } from '../test-support/tmp'
 import { readFolder, type Cache } from './folder'
 import { parse } from './grammar'
@@ -250,4 +250,69 @@ test('createBacklog handles mkdirSync error (EACCES)', { skip: process.platform 
     // Restore permissions for cleanup
     chmodSync(dir, 0o755)
   }
+})
+
+// Test: failed write removes the temp file
+test('createBacklog removes temp file on write failure', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const dir = tempDir()
+  writeFileSync(
+    join(dir, 'initiative.md'),
+    '---\nschema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open\n---\n'
+  )
+  mkdirSync(join(dir, 'backlog'))
+
+  // Create a file at the target path to cause linkSync to fail with EEXIST
+  writeFileSync(join(dir, 'backlog', '20261221090100-a3f9c2.md'), 'existing')
+
+  const result = createBacklog(dir, 'Text.', null, fixedClock)
+  assert.deepEqual(result, { ok: false, message: 'Not saved: an item with that name already exists.' })
+
+  // Check no .tmp files left
+  const entries = readdirSync(join(dir, 'backlog'))
+  assert(!entries.some((e) => e.endsWith('.tmp')), 'temp file should be removed on failure')
+})
+
+// Test: lstat parent directories (docs/initiatives and docs) at press time
+test('createBacklog refuses when docs/initiatives is a symlink', { skip: process.platform === 'win32' }, () => {
+  // Set up docs/initiatives as a symlink
+  const root = tempDir()
+  const realInitiatives = tempDir()
+  mkdirSync(join(root, 'docs'))
+  symlinkSync(realInitiatives, join(root, 'docs/initiatives'))
+
+  // Create the initiative folder inside the symlinked directory
+  const initDir = join(root, 'docs/initiatives/2026-12-21-acme')
+  mkdirSync(initDir)
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    '---\nschema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open\n---\n'
+  )
+
+  const result = createBacklog(initDir, 'Text.', null, fixedClock)
+  assert.deepEqual(result, { ok: false, message: 'The initiatives folder is not a plain folder.' })
+
+  // No files created in the target
+  assert(!existsSync(join(initDir, 'backlog')))
+})
+
+test('createBacklog refuses when docs is a symlink', { skip: process.platform === 'win32' }, () => {
+  // Set up docs as a symlink
+  const root = tempDir()
+  const realDocs = tempDir()
+  mkdirSync(join(realDocs, 'initiatives'))
+  symlinkSync(realDocs, join(root, 'docs'))
+
+  // Create the initiative folder
+  const initDir = join(root, 'docs/initiatives/2026-12-21-acme')
+  mkdirSync(initDir)
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    '---\nschema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open\n---\n'
+  )
+
+  const result = createBacklog(initDir, 'Text.', null, fixedClock)
+  assert.deepEqual(result, { ok: false, message: 'The docs folder is not a plain folder.' })
+
+  // No files created in the target
+  assert(!existsSync(join(initDir, 'backlog')))
 })

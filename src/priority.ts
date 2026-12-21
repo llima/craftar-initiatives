@@ -2,7 +2,7 @@
 // Replaces priority.md only when it has not changed since shown.
 import { lstatSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
-import { join } from 'node:path'
+import { join, dirname, basename } from 'node:path'
 import { parse, MAX_BYTES } from './grammar'
 import type { Ref } from './view'
 
@@ -73,7 +73,35 @@ export function replacePriority(
     return { ok: false, changed: false, message: 'The initiative folder is gone.' }
   }
 
-  // 2. Check priority.md
+  // 2. Check parent directories at press time (docs/initiatives and docs)
+  const initiativesDir = dirname(initDir)
+  const docsDir = dirname(initiativesDir)
+
+  // Check docs/initiatives is a real directory (parent of initDir)
+  if (basename(initiativesDir) === 'initiatives') {
+    try {
+      const stat = lstatSync(initiativesDir)
+      if (stat.isSymbolicLink() || !stat.isDirectory()) {
+        return { ok: false, changed: false, message: 'The initiatives folder is not a plain folder.' }
+      }
+    } catch {
+      return { ok: false, changed: false, message: 'The initiatives folder is not a plain folder.' }
+    }
+
+    // Check docs is a real directory (grandparent of initDir)
+    if (basename(docsDir) === 'docs') {
+      try {
+        const stat = lstatSync(docsDir)
+        if (stat.isSymbolicLink() || !stat.isDirectory()) {
+          return { ok: false, changed: false, message: 'The docs folder is not a plain folder.' }
+        }
+      } catch {
+        return { ok: false, changed: false, message: 'The docs folder is not a plain folder.' }
+      }
+    }
+  }
+
+  // 3. Check priority.md
   const priorityPath = join(initDir, 'priority.md')
   let current: string | null = null
 
@@ -93,12 +121,12 @@ export function replacePriority(
     // File does not exist: current stays null
   }
 
-  // 3. Check if current matches shown
+  // 4. Check if current matches shown
   if (current !== shown) {
     return { ok: false, changed: true }
   }
 
-  // 4. Write new content
+  // 5. Write new content
   const d = clock.now()
   const y = d.getUTCFullYear()
   const mo = String(d.getUTCMonth() + 1).padStart(2, '0')

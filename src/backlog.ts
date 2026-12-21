@@ -2,8 +2,8 @@
 // Creates a backlog item in the initiative folder using exclusive create through a hard link.
 import { lstatSync, mkdirSync, writeFileSync, linkSync, unlinkSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
-import { join } from 'node:path'
-import { serialize, writeValue } from './grammar'
+import { join, dirname, basename } from 'node:path'
+import { serialize } from './grammar'
 
 export const TEXT_MAX = 16000
 export const LINK_MAX = 2048
@@ -140,7 +140,35 @@ export function createBacklog(
     return { ok: false, message: 'The initiative folder is gone.' }
   }
 
-  // 3. Check/create backlog folder
+  // 3. Check parent directories at press time (docs/initiatives and docs)
+  const initiativesDir = dirname(initDir)
+  const docsDir = dirname(initiativesDir)
+
+  // Check docs/initiatives is a real directory (parent of initDir)
+  if (basename(initiativesDir) === 'initiatives') {
+    try {
+      const stat = lstatSync(initiativesDir)
+      if (stat.isSymbolicLink() || !stat.isDirectory()) {
+        return { ok: false, message: 'The initiatives folder is not a plain folder.' }
+      }
+    } catch {
+      return { ok: false, message: 'The initiatives folder is not a plain folder.' }
+    }
+
+    // Check docs is a real directory (grandparent of initDir)
+    if (basename(docsDir) === 'docs') {
+      try {
+        const stat = lstatSync(docsDir)
+        if (stat.isSymbolicLink() || !stat.isDirectory()) {
+          return { ok: false, message: 'The docs folder is not a plain folder.' }
+        }
+      } catch {
+        return { ok: false, message: 'The docs folder is not a plain folder.' }
+      }
+    }
+  }
+
+  // 4. Check/create backlog folder
   const backlogDir = join(initDir, 'backlog')
   try {
     const stat = lstatSync(backlogDir)
@@ -161,7 +189,7 @@ export function createBacklog(
     }
   }
 
-  // 4. Generate id and created timestamp
+  // 5. Generate id and created timestamp
   const d = clock.now()
   const id = backlogId(d, clock.hex6())
   const y = d.getUTCFullYear()
@@ -172,7 +200,7 @@ export function createBacklog(
   const s = String(d.getUTCSeconds()).padStart(2, '0')
   const created = `${y}-${mo}-${da}T${h}:${mi}:${s}Z`
 
-  // 5. Write to temp file with exclusive create
+  // 6. Write to temp file with exclusive create
   const content = backlogContent(created, input.text, input.link)
   const tmpPath = join(backlogDir, `.${id}.tmp`)
   const targetPath = join(backlogDir, `${id}.md`)
@@ -182,7 +210,7 @@ export function createBacklog(
     writeFileSync(tmpPath, content, { flag: 'wx' })
     tmpCreated = true
 
-    // 6. Hard link to target
+    // 7. Hard link to target
     linkSync(tmpPath, targetPath)
 
     return { ok: true, id }
@@ -193,7 +221,7 @@ export function createBacklog(
     }
     return { ok: false, message: `Not saved: ${code || 'unknown error'}.` }
   } finally {
-    // 7. Remove temp file if it was created
+    // 8. Remove temp file if it was created
     if (tmpCreated) {
       try {
         unlinkSync(tmpPath)

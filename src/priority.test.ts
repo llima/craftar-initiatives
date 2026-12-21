@@ -1,7 +1,7 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, symlinkSync, existsSync, chmodSync } from 'node:fs'
+import { join, dirname } from 'node:path'
 import { tempDir, removeTempDirs } from '../test-support/tmp'
 import { priorityContent, replacePriority, type Clock } from './priority'
 import type { Ref } from './view'
@@ -155,3 +155,72 @@ test('priorityContent generates correct output', () => {
     '---\nschema: 1\nkind: priority\nupdated: 2026-12-21T09:05:00Z\nby: plugin\n---\n- demands/2-b\n- backlog/20261221100000-dddddd\n'
   )
 })
+
+// Test: failed write removes the temp file
+test('replacePriority removes temp file on write failure', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const dir = tempDir()
+  writeFileSync(
+    join(dir, 'initiative.md'),
+    '---\nschema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open\n---\n'
+  )
+  const priorityContent = '---\nschema: 1\nkind: priority\nupdated: 2026-12-01T10:00:00Z\nby: plugin\n---\n- demands/x\n'
+  writeFileSync(join(dir, 'priority.md'), priorityContent)
+
+  // Make priority.md read-only so renameSync will fail
+  chmodSync(dir, 0o555)
+  try {
+    const result = replacePriority(dir, priorityContent, ['demands/y'], fixedClock)
+    assert.equal(result.ok, false)
+    assert.equal('changed' in result && result.changed, false)
+
+    // Check no .tmp files left
+    const entries = readdirSync(dir)
+    assert(!entries.some((e) => e.endsWith('.tmp')), 'temp file should be removed on failure')
+  } finally {
+    chmodSync(dir, 0o755)
+  }
+})
+
+// Test: lstat parent directories (docs/initiatives and docs) at press time
+test('replacePriority refuses when docs/initiatives is a symlink', { skip: process.platform === 'win32' }, () => {
+  const root = tempDir()
+  const realInitiatives = tempDir()
+  mkdirSync(join(root, 'docs'))
+  symlinkSync(realInitiatives, join(root, 'docs/initiatives'))
+
+  // Create the initiative folder inside the symlinked directory
+  const initDir = join(root, 'docs/initiatives/2026-12-21-acme')
+  mkdirSync(initDir)
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    '---\nschema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open\n---\n'
+  )
+
+  const result = replacePriority(initDir, null, ['demands/x'], fixedClock)
+  assert.deepEqual(result, { ok: false, changed: false, message: 'The initiatives folder is not a plain folder.' })
+
+  // No files created
+  assert(!existsSync(join(initDir, 'priority.md')))
+})
+
+test('replacePriority refuses when docs is a symlink', { skip: process.platform === 'win32' }, () => {
+  const root = tempDir()
+  const realDocs = tempDir()
+  mkdirSync(join(realDocs, 'initiatives'))
+  symlinkSync(realDocs, join(root, 'docs'))
+
+  // Create the initiative folder
+  const initDir = join(root, 'docs/initiatives/2026-12-21-acme')
+  mkdirSync(initDir)
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    '---\nschema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open\n---\n'
+  )
+
+  const result = replacePriority(initDir, null, ['demands/x'], fixedClock)
+  assert.deepEqual(result, { ok: false, changed: false, message: 'The docs folder is not a plain folder.' })
+
+  // No files created
+  assert(!existsSync(join(initDir, 'priority.md')))
+})
+
