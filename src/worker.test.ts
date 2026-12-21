@@ -1,0 +1,755 @@
+// Tests for src/worker.ts: the worker handlers and command.
+import { test, afterEach } from 'node:test'
+import { mockHost, mountWorker } from 'orca/testing'
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync, readFileSync, chmodSync } from 'node:fs'
+import { join } from 'node:path'
+import { tempDir, removeTempDirs } from '../test-support/tmp'
+import { nonJsonPath } from '../test-support/orca-json'
+import * as main from './worker'
+import type { CliRunner } from './orca-cli'
+import type { Clock } from './backlog'
+
+afterEach(async () => {
+  main.setCliRunnerForTests(null)
+  main.setHomeForTests(null)
+  main.setClockForTests(null)
+  await removeTempDirs()
+})
+
+// Fixed clock for reproducible backlog ids
+const fixedClock: Clock = {
+  now: () => new Date('2026-12-21T09:01:00.123Z'),
+  hex6: () => 'a3f9c2',
+}
+
+// Helper: build the acme initiative structure
+function writeAcmeInitiative(root: string): string {
+  const initDir = join(root, 'docs/initiatives/2026-12-21-acme-billing')
+  mkdirSync(initDir, { recursive: true })
+  mkdirSync(join(initDir, 'fronts'))
+  mkdirSync(join(initDir, 'demands'))
+  mkdirSync(join(initDir, 'plans'))
+  mkdirSync(join(initDir, 'backlog'))
+
+  // initiative.md
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    `---
+schema: 1
+kind: initiative
+title: The initiative of 21 December
+date: 2026-12-21
+state: open
+run: 2026-12-21-acme-billing
+---
+Initiative body text.
+`
+  )
+
+  // fronts/1-module-a.md with work matching the worktree
+  writeFileSync(
+    join(initDir, 'fronts/1-module-a.md'),
+    `---
+kind: front
+title: Module A
+state: running
+work: ["projects/acme-api feat/login-form"]
+---
+Front A body.
+`
+  )
+
+  // fronts/2-module-b.md
+  writeFileSync(
+    join(initDir, 'fronts/2-module-b.md'),
+    `---
+kind: front
+title: Module B
+state: queued
+---
+Front B body.
+`
+  )
+
+  // demands/1-invoice-export.md
+  writeFileSync(
+    join(initDir, 'demands/1-invoice-export.md'),
+    `---
+kind: demand
+title: Invoice Export
+front: 1-module-a
+state: done
+proof: https://github.com/acme/acme-api/pull/1
+---
+Demand 1 body.
+`
+  )
+
+  // demands/2-login-form.md
+  writeFileSync(
+    join(initDir, 'demands/2-login-form.md'),
+    `---
+kind: demand
+title: Login Form
+front: 1-module-a
+state: running
+---
+Demand 2 body.
+`
+  )
+
+  // demands/3-report.md (queued, can be moved)
+  writeFileSync(
+    join(initDir, 'demands/3-report.md'),
+    `---
+kind: demand
+title: Report
+front: 2-module-b
+state: queued
+---
+Demand 3 body.
+`
+  )
+
+  // plans/2-login-form-1.md
+  writeFileSync(
+    join(initDir, 'plans/2-login-form-1.md'),
+    `---
+kind: plan
+title: Login Form Plan
+demand: 2-login-form
+state: running
+---
+Plan body.
+`
+  )
+
+  // backlog/20261221090100-a3f9c2.md
+  writeFileSync(
+    join(initDir, 'backlog/20261221090100-a3f9c2.md'),
+    `---
+schema: 1
+kind: backlog
+state: new
+source: plugin
+created: 2026-12-21T09:01:00Z
+link: https://acme.example/x
+---
+Backlog body.
+`
+  )
+
+  // priority.md
+  writeFileSync(
+    join(initDir, 'priority.md'),
+    `---
+schema: 1
+kind: priority
+updated: 2026-12-21T09:00:00Z
+by: plugin
+---
+- demands/3-report
+- backlog/20261221090100-a3f9c2
+`
+  )
+
+  return initDir
+}
+
+// Helper: set up the fixture with a temporary home
+function setupFixture(): { root: string; home: string; initDir: string } {
+  const home = tempDir()
+  const root = join(home, 'root')
+  mkdirSync(root)
+  mkdirSync(join(root, '.git'))
+  const initDir = writeAcmeInitiative(root)
+  // Create the worktree at root/projects/acme-api with its own .git
+  mkdirSync(join(root, 'projects/acme-api/.git'), { recursive: true })
+  return { root, home, initDir }
+}
+
+// Mock CLI runner factory
+function mockCliRunner(root: string): CliRunner {
+  return async (args) => {
+    if (args[0] === 'worktree' && args[1] === 'ps') {
+      return {
+        worktrees: [
+          {
+            address: { worktree: 'wt-1' },
+            hostId: 'local',
+            path: join(root, 'projects/acme-api'),
+            branch: 'refs/heads/feat/login-form',
+          },
+        ],
+      }
+    }
+    if (args[0] === 'plugin' && args[1] === 'open') {
+      return { opened: true }
+    }
+    return {}
+  }
+}
+
+// Mock host factory
+function mockHostWithContext(workspaceId: string | null, displayName = 'acme-api', settings: Record<string, unknown> = {}) {
+  return mockHost({
+    settings,
+    results: {
+      'workspace.readContext':
+        workspaceId === null
+          ? null
+          : { workspaceId, branch: 'feat/login-form', displayName, terminals: [] },
+    },
+  })
+}
+
+// Type for answers
+type ReadAnswer = { state: string; worktree?: string | null; refreshSeconds: number; views?: unknown[]; message?: string }
+type WriteAnswer = { ok: boolean; id?: string; message?: string; changed?: boolean }
+
+// Test 1: ini.read answers state: 'ok' with one view whose matchedFront is 1-module-a
+test('ini.read answers state: ok with matched front and correct refreshSeconds', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const answer = (await w.request('ini.read', {})) as ReadAnswer
+
+  assert.equal(answer.state, 'ok')
+  assert.equal(answer.worktree, 'acme-api')
+  assert.equal(answer.refreshSeconds, 20)
+  assert.ok(Array.isArray(answer.views))
+  assert.equal(answer.views.length, 1)
+  const view = answer.views[0] as { id: string; matchedFront: string | null }
+  assert.equal(view.id, '2026-12-21-acme-billing')
+  assert.equal(view.matchedFront, '1-module-a')
+
+  // Check no non-JSON values
+  const badPath = nonJsonPath(answer)
+  assert.equal(badPath, null, `Answer contains non-JSON value at ${badPath}`)
+
+  // Check the answer does not contain the home path (no absolute paths)
+  const json = JSON.stringify(answer)
+  assert.ok(!json.includes(home), 'Answer should not contain the home path')
+
+  await w.deactivate()
+})
+
+// Test 2: refreshSeconds clamping
+test('refreshSeconds set to 3 answers 10; to 9999 answers 600', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+
+  // Test low value (3 becomes 10)
+  const w1 = await mountWorker(main, {
+    host: mockHostWithContext('wt-1', 'acme-api', { refreshSeconds: 3 }),
+  })
+  const answer1 = (await w1.request('ini.read', {})) as ReadAnswer
+  assert.equal(answer1.refreshSeconds, 10)
+  await w1.deactivate()
+
+  // Test high value (9999 becomes 600)
+  const w2 = await mountWorker(main, {
+    host: mockHostWithContext('wt-1', 'acme-api', { refreshSeconds: 9999 }),
+  })
+  const answer2 = (await w2.request('ini.read', {})) as ReadAnswer
+  assert.equal(answer2.refreshSeconds, 600)
+  await w2.deactivate()
+})
+
+// Test 3: Edge cases for ini.read
+test('ini.read: no focus returns none with No workspace in focus.', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+
+  const w = await mountWorker(main, { host: mockHostWithContext(null) })
+  const answer = (await w.request('ini.read', {})) as ReadAnswer
+
+  assert.equal(answer.state, 'none')
+  assert.equal(answer.worktree, null)
+  assert.equal(answer.message, 'No workspace in focus.')
+  await w.deactivate()
+})
+
+test('ini.read: CLI runner rejects returns error with its message', async () => {
+  const { home } = setupFixture()
+  const errorRunner: CliRunner = async () => {
+    throw new Error('Could not read the workspaces from Orca.')
+  }
+  main.setCliRunnerForTests(errorRunner)
+  main.setHomeForTests(home)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const answer = (await w.request('ini.read', {})) as ReadAnswer
+
+  assert.equal(answer.state, 'error')
+  assert.equal(answer.message, 'Could not read the workspaces from Orca.')
+  await w.deactivate()
+})
+
+test('ini.read: row with hostId: ssh:x returns none with This workspace is not a local folder.', async () => {
+  const { root, home } = setupFixture()
+  const sshRunner: CliRunner = async (args) => {
+    if (args[0] === 'worktree' && args[1] === 'ps') {
+      return {
+        worktrees: [
+          {
+            address: { worktree: 'wt-1' },
+            hostId: 'ssh:x',
+            path: join(root, 'projects/acme-api'),
+            branch: 'refs/heads/feat/login-form',
+          },
+        ],
+      }
+    }
+    return {}
+  }
+  main.setCliRunnerForTests(sshRunner)
+  main.setHomeForTests(home)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const answer = (await w.request('ini.read', {})) as ReadAnswer
+
+  assert.equal(answer.state, 'none')
+  assert.equal(answer.message, 'This workspace is not a local folder.')
+  await w.deactivate()
+})
+
+test('ini.read: no docs/initiatives returns none with no initiative message', async () => {
+  const home = tempDir()
+  const root = join(home, 'root')
+  mkdirSync(root)
+  mkdirSync(join(root, '.git'))
+  // No docs/initiatives folder
+
+  const runner: CliRunner = async (args) => {
+    if (args[0] === 'worktree' && args[1] === 'ps') {
+      return {
+        worktrees: [
+          {
+            address: { worktree: 'wt-1' },
+            hostId: 'local',
+            path: root,
+            branch: 'refs/heads/feat/login-form',
+          },
+        ],
+      }
+    }
+    return {}
+  }
+  main.setCliRunnerForTests(runner)
+  main.setHomeForTests(home)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const answer = (await w.request('ini.read', {})) as ReadAnswer
+
+  assert.equal(answer.state, 'none')
+  assert.equal(answer.message, 'No initiative for this worktree. A coordinator opens one in docs/initiatives/.')
+  await w.deactivate()
+})
+
+// Test 4: ini.backlog.add
+test('ini.backlog.add after a read with text and link', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+
+  // Use a different hex to avoid collision with existing backlog item
+  const addClock: Clock = {
+    now: () => new Date('2026-12-21T09:01:00.123Z'),
+    hex6: () => 'b4f0d3',
+  }
+  main.setClockForTests(addClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // First do a read to populate known
+  await w.request('ini.read', {})
+
+  // Add a backlog item
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: 'A new demand.',
+    link: 'https://acme.example/n',
+  })) as WriteAnswer
+
+  assert.deepEqual(answer, { ok: true, id: '20261221090100-b4f0d3' })
+
+  // Check the file exists
+  const content = readFileSync(join(initDir, 'backlog/20261221090100-b4f0d3.md'), 'utf8')
+  assert.ok(content.includes('A new demand.'))
+  assert.ok(content.includes('https://acme.example/n'))
+
+  await w.deactivate()
+})
+
+test('ini.backlog.add before any read returns no longer shown message', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // Try to add without reading first
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: 'A new demand.',
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This initiative is no longer shown. Read again.')
+
+  await w.deactivate()
+})
+
+test('ini.backlog.add with initiative set to closing returns closing message', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // First do a read to populate known
+  await w.request('ini.read', {})
+
+  // Set the initiative to closing
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    `---
+schema: 1
+kind: initiative
+title: The initiative of 21 December
+date: 2026-12-21
+state: closing
+run: 2026-12-21-acme-billing
+---
+Initiative body text.
+`
+  )
+
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: 'A new demand.',
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This initiative is closing: new items go to the next initiative.')
+
+  await w.deactivate()
+})
+
+test('ini.backlog.add with schema: 2 returns newer message', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // First do a read to populate known
+  await w.request('ini.read', {})
+
+  // Set the initiative to schema 2
+  writeFileSync(
+    join(initDir, 'initiative.md'),
+    `---
+schema: 2
+kind: initiative
+title: The initiative of 21 December
+date: 2026-12-21
+state: open
+run: 2026-12-21-acme-billing
+---
+Initiative body text.
+`
+  )
+
+  const answer = (await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: 'A new demand.',
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This initiative needs a newer Craftar Initiatives.')
+
+  await w.deactivate()
+})
+
+test('ini.backlog.add: two sequential requests both succeed', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+
+  // Use a clock that increments the hex to avoid duplicate id
+  let counter = 0
+  const incClock: Clock = {
+    now: () => new Date('2026-12-21T09:02:00.123Z'),
+    hex6: () => {
+      counter++
+      return 'c' + counter.toString(16).padStart(5, '0')
+    },
+  }
+  main.setClockForTests(incClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+
+  // Fire two requests sequentially
+  const r1 = (await w.request('ini.backlog.add', { initiative: '2026-12-21-acme-billing', text: 'First.' })) as WriteAnswer
+  const r2 = (await w.request('ini.backlog.add', { initiative: '2026-12-21-acme-billing', text: 'Second.' })) as WriteAnswer
+
+  // Both should succeed since operations are synchronous and serialized
+  assert.equal(r1.ok, true)
+  assert.equal(r2.ok, true)
+  assert.ok(r1.id !== r2.id, 'Should have different ids')
+
+  await w.deactivate()
+})
+
+// Test 5: ini.priority.move
+test('ini.priority.move after a read, ref demands/3-report, how first', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // Read to get the priorityText
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priorityText: string | null }[])[0]
+  const shown = view.priorityText
+
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing',
+    ref: 'demands/3-report',
+    how: 'first',
+    shown,
+  })) as WriteAnswer
+
+  assert.deepEqual(answer, { ok: true })
+
+  // Check priority.md starts with - demands/3-report
+  const content = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  const bodyStart = content.indexOf('---\n', 4) + 4
+  const body = content.slice(bodyStart)
+  assert.ok(body.startsWith('- demands/3-report'), `Body should start with demands/3-report, got: ${body.slice(0, 50)}`)
+
+  await w.deactivate()
+})
+
+test('ini.priority.move with stale shown returns changed: true and file unchanged', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // Read to populate known
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priorityText: string | null }[])[0]
+  const originalShown = view.priorityText
+
+  // Modify the file on disk after the read
+  const originalContent = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  writeFileSync(join(initDir, 'priority.md'), originalContent + '- demands/2-login-form\n')
+  const modifiedContent = readFileSync(join(initDir, 'priority.md'), 'utf8')
+
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing',
+    ref: 'demands/3-report',
+    how: 'first',
+    shown: originalShown,
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.changed, true)
+  assert.equal(answer.message, 'The order changed since it was shown. This is the new one.')
+
+  // File should be unchanged from modified state
+  const afterContent = readFileSync(join(initDir, 'priority.md'), 'utf8')
+  assert.equal(afterContent, modifiedContent)
+
+  await w.deactivate()
+})
+
+test('ini.priority.move with ref of a done demand returns cannot be moved', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priorityText: string | null }[])[0]
+
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing',
+    ref: 'demands/1-invoice-export', // This is state: done
+    how: 'first',
+    shown: view.priorityText,
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This item cannot be moved.')
+
+  await w.deactivate()
+})
+
+test('ini.priority.move with ref ../x returns cannot be moved', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priorityText: string | null }[])[0]
+
+  const answer = (await w.request('ini.priority.move', {
+    initiative: '2026-12-21-acme-billing',
+    ref: '../x',
+    how: 'first',
+    shown: view.priorityText,
+  })) as WriteAnswer
+
+  assert.equal(answer.ok, false)
+  assert.equal(answer.message, 'This item cannot be moved.')
+
+  await w.deactivate()
+})
+
+test('ini.priority.move with how: sideways rejects with invalid_params', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const readAnswer = (await w.request('ini.read', {})) as ReadAnswer
+  const view = (readAnswer.views as { priorityText: string | null }[])[0]
+
+  await assert.rejects(
+    () =>
+      w.request('ini.priority.move', {
+        initiative: '2026-12-21-acme-billing',
+        ref: 'demands/3-report',
+        how: 'sideways',
+        shown: view.priorityText,
+      }),
+    (err: Error & { code?: string }) => {
+      assert.equal(err.code, 'invalid_params')
+      return true
+    }
+  )
+
+  await w.deactivate()
+})
+
+// Test 6: Command craftar-initiatives.open
+test('craftar-initiatives.open makes exactly one CLI call', async () => {
+  const { root, home } = setupFixture()
+  const calls: string[][] = []
+  const trackingRunner: CliRunner = async (args) => {
+    calls.push(args)
+    if (args[0] === 'worktree' && args[1] === 'ps') {
+      return {
+        worktrees: [
+          {
+            address: { worktree: 'wt-1' },
+            hostId: 'local',
+            path: join(root, 'projects/acme-api'),
+            branch: 'refs/heads/feat/login-form',
+          },
+        ],
+      }
+    }
+    if (args[0] === 'plugin' && args[1] === 'open') {
+      return { opened: true }
+    }
+    return {}
+  }
+  main.setCliRunnerForTests(trackingRunner)
+  main.setHomeForTests(home)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  // Clear any calls from activation
+  calls.length = 0
+
+  const result = await w.command('craftar-initiatives.open', {})
+
+  assert.equal(result, 'Opened.')
+  assert.equal(calls.length, 1)
+  assert.deepEqual(calls[0], ['plugin', 'open', 'local.craftar-initiatives', '--panel', 'initiatives'])
+
+  await w.deactivate()
+})
+
+test('craftar-initiatives.open returns Could not open the panel. on failure', async () => {
+  const { root, home } = setupFixture()
+  const failRunner: CliRunner = async (args) => {
+    if (args[0] === 'plugin' && args[1] === 'open') {
+      throw new Error('No window')
+    }
+    return {}
+  }
+  main.setCliRunnerForTests(failRunner)
+  main.setHomeForTests(home)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const result = await w.command('craftar-initiatives.open', {})
+
+  assert.equal(result, 'Could not open the panel.')
+
+  await w.deactivate()
+})
+
+// Test 7: No answer or log line ever contains the pasted text or the link
+test('no answer or log contains pasted text or link', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  main.setClockForTests(fixedClock)
+
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+
+  const secretText = 'SECRET_USER_DATA_12345'
+  const secretLink = 'https://secret.example/private-link'
+
+  // Read first
+  const readAnswer = await w.request('ini.read', {})
+  const view = ((readAnswer as ReadAnswer).views as { priorityText: string | null }[])[0]
+
+  // Add a backlog item with secret text and link
+  const addAnswer = await w.request('ini.backlog.add', {
+    initiative: '2026-12-21-acme-billing',
+    text: secretText,
+    link: secretLink,
+  })
+
+  // Check all answers don't contain the secrets
+  const answers = [readAnswer, addAnswer]
+  for (const answer of answers) {
+    const json = JSON.stringify(answer)
+    assert.ok(!json.includes(secretText), 'Answer should not contain the secret text')
+    assert.ok(!json.includes(secretLink), 'Answer should not contain the secret link')
+  }
+
+  // Check logs don't contain secrets
+  const logs = w.logs
+  for (const log of logs) {
+    const logStr = JSON.stringify(log)
+    assert.ok(!logStr.includes(secretText), 'Log should not contain the secret text')
+    assert.ok(!logStr.includes(secretLink), 'Log should not contain the secret link')
+  }
+
+  await w.deactivate()
+})
