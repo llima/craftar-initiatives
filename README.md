@@ -149,6 +149,8 @@ orca-ide plugin types .
 ./node_modules/.bin/tsc -p .
 ```
 
+The four screenshots in `assets/screenshots/` are the plugin's own pages in a headless browser, loaded as Orca loads them, with its own worker over a temporary folder of made-up `acme` data, never from anybody's Orca. The fourth sets the panel beside the dimmed screen in a plain page. Draw them again when the screen or the panel changes.
+
 ## License
 
 MIT

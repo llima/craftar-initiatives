@@ -109,10 +109,9 @@ test('description is at most 300 characters and contains backlog/, backlog and p
   assert.ok(manifest.description.includes('priority.md'), 'description should contain "priority.md"')
 })
 
-test('manifest.icon is assets/icon.png, cover and screenshots are undefined, the PNG exists and is 256x256', () => {
+test('manifest.icon is assets/icon.png, cover is undefined, the PNG exists and is 256x256', () => {
   assert.equal(manifest.icon, 'assets/icon.png')
   assert.equal(manifest.cover, undefined)
-  assert.equal(manifest.screenshots, undefined)
 
   // Read the PNG file and verify signature and dimensions
   const pngPath = join(ROOT, 'assets/icon.png')
@@ -152,4 +151,15 @@ test('assets/icon.svg exists and contains the logo colours', () => {
   }
   assert.equal(ds.length, 4, 'four logo coloured paths')
   assert.equal(ds.join(''), manifest.contributes.panels[0].icon.path)
+})
+
+test('four screenshots of 2560x1600, each there, with its alt text and caption, on acme data', () => {
+  const shots = manifest.screenshots as { path: string; alt: string; caption: string }[]
+  assert.deepEqual(shots.map((x) => x.path), ['1-board', '2-item', '3-priority-and-backlog', '4-panel'].map((n) => `assets/screenshots/${n}.png`))
+  for (const { path, alt, caption } of shots) {
+    const png = readFileSync(join(ROOT, path))
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [2560, 1600], path)
+    assert.match(alt, /made-up acme data/, path)
+    assert.ok(caption, path)
+  }
 })
