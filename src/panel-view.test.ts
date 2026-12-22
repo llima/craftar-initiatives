@@ -164,7 +164,7 @@ describe('matched front and parallel', () => {
     const html = viewHtml(okAnswer([view]))
 
     // Check matched class and badge
-    assert.ok(html.includes('class="front matched"') || html.includes('class="front-row matched"'), 'matched class present')
+    assert.ok(html.includes('class="card front matched"'), 'matched class present')
     assert.ok(html.includes('This worktree'), 'This worktree badge present')
 
     // Check both parallel fronts have In parallel
@@ -301,6 +301,39 @@ describe('CSS rules', () => {
   test('the CSS holds overflow-x: hidden and overflow-wrap: anywhere', () => {
     assert.ok(PANEL_CSS.includes('overflow-x: hidden'), 'overflow-x: hidden present')
     assert.ok(PANEL_CSS.includes('overflow-wrap: anywhere'), 'overflow-wrap: anywhere present')
+  })
+
+  /** The body of the first rule of this selector that starts a line, in the base sheet or in the wide block. */
+  const wideAt = PANEL_CSS.indexOf('@media (min-width: 520px) {')
+  const baseCss = wideAt === -1 ? PANEL_CSS : PANEL_CSS.slice(0, wideAt)
+  const wideCss = wideAt === -1 ? '' : PANEL_CSS.slice(wideAt)
+  const rule = (css: string, selector: string): string => {
+    const lines = css.split('\n')
+    const start = lines.findIndex((l) => l.trim() === `${selector} {`)
+    assert.notEqual(start, -1, `${selector} has a rule`)
+    const end = lines.findIndex((l, i) => i > start && l.trim() === '}')
+    return lines.slice(start + 1, end).map((l) => l.trim()).join(' ')
+  }
+
+  test('the panel keeps the padding of Craftar Graph, narrow, with a top inset of its own', () => {
+    assert.match(rule(baseCss, 'header'), /(^| )padding: 10px 12px;/)
+    const content = rule(baseCss, '.content')
+    assert.match(content, /(^| )padding: 10px 2px 24px 12px;/)
+    assert.match(content, /(^| )gap: 10px;/)
+    assert.match(rule(baseCss, '.card'), /(^| )padding: 10px 12px;/)
+  })
+
+  test('the scroll bar has its room kept, so the right margin does not move when the page scrolls', () => {
+    const content = rule(baseCss, '.content')
+    assert.match(content, /(^| )scrollbar-gutter: stable;/)
+    assert.match(content, /(^| )scrollbar-width: thin;/)
+  })
+
+  test('the panel keeps the padding of Craftar Graph from 520 px on, with a top inset of its own', () => {
+    assert.match(rule(wideCss, 'header'), /(^| )padding-inline: 24px;/)
+    assert.match(rule(wideCss, '.content'), /(^| )padding: 12px 13px 24px 24px;/)
+    assert.match(rule(wideCss, '.content'), /(^| )gap: 12px;/)
+    assert.match(rule(wideCss, '.card'), /(^| )padding: 12px 16px;/)
   })
 })
 

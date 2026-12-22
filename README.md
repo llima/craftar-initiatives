@@ -19,6 +19,18 @@ Orca asks you to approve it and lists the two capabilities it asks for; the Warn
 - `workspace:read`: which workspace is in focus.
 - `settings:own`: its two settings.
 
+## The panel
+
+Three tabs: Fronts, Priority and Backlog.
+
+- **Fronts** shows each front with its state, agent, progress, demands and plans. Finished fronts (done or parked) are folded.
+- **Priority** shows the order. The move buttons Up, Down and First change it.
+- **Backlog** shows the items. New item opens a form to add one.
+
+A progress counts done and total demands; dropped demands are left out of both.
+
+What is open and what is typed stay in the page's memory only: a reload clears them.
+
 ## What it reads
 
 The initiative folders under `docs/initiatives/` (read only, links never followed). It also reads `.git` and `<gitdir>/commondir` to find the main checkout from a linked worktree, by lstat and at most 256 KiB, never above home and at most 32 levels up.
