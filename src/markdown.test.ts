@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { drawMarkdown } from './markdown'
+
+// A document that keeps what is built, and writes it back as markup only to compare: text is escaped here.
+type Node = { tag?: string; text?: string; kids: Node[]; attrs: Record<string, string>; className: string; style: Record<string, string> }
+const fake = {
+  createElement: (tag: string): Node => {
+    const n: Node = { tag, kids: [], attrs: {}, className: '', style: {} }
+    Object.defineProperty(n, 'textContent', { set: (v: string) => { n.kids = [{ text: v, kids: [], attrs: {}, className: '', style: {} }] } })
+    return Object.assign(n, {
+      appendChild: (k: Node) => { n.kids.push(k); return k },
+      setAttribute: (k: string, v: string) => { n.attrs[k] = v },
+    })
+  },
+  createTextNode: (text: string): Node => ({ text, kids: [], attrs: {}, className: '', style: {} }),
+}
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const out = (n: Node): string => {
+  if (n.text !== undefined) return esc(n.text)
+  const attrs = [n.className && ` class="${n.className}"`, ...Object.entries(n.attrs).map(([k, v]) => ` ${k}="${v}"`), n.style.textAlign ? ` align="${n.style.textAlign}"` : ''].join('')
+  return n.tag === 'br' || n.tag === 'hr' ? `<${n.tag}>` : `<${n.tag}${attrs}>${n.kids.map(out).join('')}</${n.tag}>`
+}
+const md = (text: string): string => {
+  const root = fake.createElement('div')
+  drawMarkdown(root as never, text, fake as never)
+  return root.kids.map(out).join('')
+}
+const words = (s: string): string[] => s.match(/[A-Za-z0-9]+/g) ?? []
+const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+
+test('paragraphs and line breaks', () => {
+  assert.equal(md('one\ntwo\n\nthree'), '<p>one<br>two</p><p>three</p>')
+})
+
+test('bold, italic, inline code and strike', () => {
+  assert.equal(md('**acme** and *cart*, __door__ _fence_ `npm test` ~~old~~'), '<p><strong>acme</strong> and <em>cart</em>, <strong>door</strong> <em>fence</em> <code>npm test</code> <del>old</del></p>')
+  assert.equal(md('***both*** and *a **b** c*'), '<p><strong><em>both</em></strong> and <em>a <strong>b</strong> c</em></p>')
+  assert.equal(md('snake_case_name, 2 * 3 * 4, a ** b'), '<p>snake_case_name, 2 * 3 * 4, a ** b</p>')
+  assert.equal(md('``code with ` tick`` and \\*not em\\*'), '<p><code>code with ` tick</code> and *not em*</p>')
+})
+
+test('a fenced block keeps its text as it is, also with markup and stars in it', () => {
+  assert.equal(md('Run:\n```bash\nnpm test -- **x**\n  <b>kept</b>\n```\nDone'), '<p>Run:</p><pre><code>npm test -- **x**\n  &lt;b&gt;kept&lt;/b&gt;</code></pre><p>Done</p>')
+  assert.equal(md('~~~\na\n~~~'), '<pre><code>a</code></pre>')
+})
+
+test('lists, nested, and numbered from where they start', () => {
+  assert.equal(md('- one\n- two\n  - deep\n  - deeper **b**\n- three'), '<ul><li>one</li><li>two<ul><li>deep</li><li>deeper <strong>b</strong></li></ul></li><li>three</li></ul>')
+  assert.equal(md('3. c\n4. d\n   1. inner'), '<ol start="3"><li>c</li><li>d<ol><li>inner</li></ol></li></ol>')
+  assert.equal(md('* a\nlazy line\n\n* b'), '<ul><li>a<br>lazy line</li><li>b</li></ul>')
+})
+
+test('a table with a header row, its alignment, and cells with marks', () => {
+  assert.equal(md('| Name | State | N |\n|:-----|:-----:|--:|\n| **acme** | `done` | 3 |\n| cart | working | 12 |'),
+    '<div class="mdt"><table><thead><tr><th align="left">Name</th><th align="center">State</th><th align="right">N</th></tr></thead><tbody><tr><td align="left"><strong>acme</strong></td><td align="center"><code>done</code></td><td align="right">3</td></tr><tr><td align="left">cart</td><td align="center">working</td><td align="right">12</td></tr></tbody></table></div>')
+  assert.equal(md('a | b\n--|--\nx \\| y | `p|q`'), '<div class="mdt"><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>x | y</td><td><code>p|q</code></td></tr></tbody></table></div>')
+})
+
+test('headings, quotes and rules', () => {
+  assert.equal(md('# Top\n### Mid ###\n> said **this**\n> and that\n\n---\nend'), '<h1>Top</h1><h3>Mid</h3><blockquote><p>said <strong>this</strong><br>and that</p></blockquote><hr><p>end</p>')
+})
+
+test('a link is its text with its address beside it, never a link; an image is its alt text', () => {
+  assert.equal(md('see [the docs](https://acme.example/docs "title") and <https://acme.example>'), '<p>see <span class="mdl">the docs</span> <span class="mdu">https://acme.example/docs</span> and <span class="mdu">https://acme.example</span></p>')
+  assert.equal(md('[run me](javascript:alert(1))'), '<p><span class="mdl">run me</span> <span class="mdu">javascript:alert(1)</span></p>')
+  assert.equal(md('![a door, red](https://acme.example/d.png)'), '<p><span class="mdi">a door, red</span></p>')
+})
+
+test('raw HTML and a script are shown as text', () => {
+  assert.equal(md('<b>bold?</b> <script>alert(1)</script>\n<img src=x onerror=alert(1)>'), '<p>&lt;b&gt;bold?&lt;/b&gt; &lt;script&gt;alert(1)&lt;/script&gt;<br>&lt;img src=x onerror=alert(1)&gt;</p>')
+  const src = readFileSync(join(import.meta.dirname, 'markdown.ts'), 'utf8')
+  for (const sink of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'href', "'a'", 'createRange', 'DOMParser']) assert.ok(!src.includes(sink), sink)
+})
+
+test('broken Markdown keeps every word: an unclosed fence, a short row, a stray mark', () => {
+  assert.equal(md('before\n```\nnever closed\nstill code'), '<p>before</p><pre><code>never closed\nstill code</code></pre>')
+  assert.equal(md('| a | b | c |\n|---|---|---|\n| one |\n| x | y | z | extra |'),
+    '<div class="mdt"><table><thead><tr><th>a</th><th>b</th><th>c</th><th></th></tr></thead><tbody><tr><td>one</td><td></td><td></td><td></td></tr><tr><td>x</td><td>y</td><td>z</td><td>extra</td></tr></tbody></table></div>')
+  for (const text of ['**open bold and `open code', '[half link](no end', '- a\n   - b\n - c\n    1) d', '> q\n```\nx', '| a |\n|--|\n|', '# \n##', '* * *\n***b**', '_a *b_ c*', 'a\\']) {
+    const got = plain(md(text))
+    // A list's numbers are its items' numbers, drawn by the list itself.
+    for (const w of words(text.replace(/^\s*\d+[.)]\s/gm, ''))) assert.ok(words(got).includes(w), `${JSON.stringify(text)}: ${w} in ${got}`)
+  }
+})
+
+test('a table of 40 columns and a word of 500 letters are kept whole', () => {
+  const head = Array.from({ length: 40 }, (_, i) => `c${i}`)
+  const html = md(`| ${head.join(' | ')} |\n|${'---|'.repeat(40)}\n| ${head.map((c) => c + 'v').join(' | ')} |`)
+  assert.equal(html.match(/<th>/g)!.length, 40)
+  assert.equal(html.match(/<td>/g)!.length, 40)
+  const word = 'acme'.repeat(125)
+  assert.equal(md(word), `<p>${word}</p>`)
+})
+
+test('an address with a space is no link, and keeps its words; one in brackets or with a title is', () => {
+  assert.equal(md('[note](see the other file) and [x](a b c) end'), '<p>[note](see the other file) and [x](a b c) end</p>')
+  assert.equal(md('[a](<u v>) [b](u "t")'), '<p><span class="mdl">a</span> <span class="mdu">u v</span> <span class="mdl">b</span> <span class="mdu">u</span></p>')
+})
+
+test('a numbered line breaks into a paragraph only at 1', () => {
+  assert.equal(md('In\n2024. was a year'), '<p>In<br>2024. was a year</p>')
+  assert.equal(md('Steps:\n1. one'), '<p>Steps:</p><ol><li>one</li></ol>')
+})
+
+test('a message built to be slow or deep draws in time, keeps its words, and never throws', () => {
+  for (const [name, text] of [['stars', 'a *'.repeat(70_000)], ['brackets', '[a '.repeat(70_000)], ['ticks', '` a '.repeat(50_000)], ['strikes', '~~a '.repeat(50_000)], ['quotes', '> '.repeat(5000) + 'deep'], ['lists', '- '.repeat(5000) + 'deep'], ['marks', '*a '.repeat(3000) + 'b' + '*'.repeat(3000)], ['labels', '['.repeat(3000) + 'deep' + '](u)'.repeat(3000)]]) {
+    const start = performance.now()
+    const got = md(text)
+    assert.ok(performance.now() - start < 2000, `${name}: ${Math.round(performance.now() - start)} ms`)
+    for (const w of new Set(words(text))) assert.ok(got.includes(w), name)
+  }
+})
