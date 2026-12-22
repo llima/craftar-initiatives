@@ -72,7 +72,7 @@ const REFRESH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 // The logo: decorative, the store icon (assets/icon.svg) inline: the logo's squares as list bullets with three grey lines, on the dark tile.
 export const LOGO_ICON = '<svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="10" fill="#0A0E13"/><g transform="translate(4.48 4.48) scale(2.29)"><path d="M2.2 2h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2z" fill="#E7ECF1"/><path d="M2.2 9h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2z" fill="#E9915A"/><path d="M2.2 16h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2z" fill="#7FB4D6"/><path d="M11 4h11a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1zM11 11h11a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1zM11 18h7a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-7a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1z" fill="#8A96A3"/></g></svg>'
 
-// State marks: small SVGs for each state
+// State marks: small SVGs for states a mark is drawn for
 const MARKS: Record<string, string> = {
   running: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor" stroke="none"/>',
   waiting: '<circle cx="8" cy="8" r="6"/><path d="M6.4 5.8v4.4M9.6 5.8v4.4"/>',
@@ -83,22 +83,22 @@ const MARKS: Record<string, string> = {
   draft: '<circle cx="8" cy="8" r="6"/>',
   new: '<circle cx="8" cy="8" r="3.4" fill="currentColor"/>',
   seen: '<circle cx="8" cy="8" r="6"/>',
-  open: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor" stroke="none"/>',
-  closing: '<circle cx="8" cy="8" r="6"/><path d="M6.4 5.8v4.4M9.6 5.8v4.4"/>',
-  paused: '<circle cx="8" cy="8" r="6"/><path d="M5.5 8h5"/>',
 }
 // States that get a colour class
 const STATE_CLASSES = new Set(['running', 'waiting', 'queued', 'done', 'dropped', 'parked', 'draft', 'new', 'seen', 'open', 'closing', 'paused'])
 
+/** Returns the known state with a leading space, or an empty string for unknown states. */
+function stateClass(state: string): string {
+  return STATE_CLASSES.has(state) ? ` ${state}` : ''
+}
+
 function mark(state: string): string {
   const path = MARKS[state] ?? MARKS.queued
-  const cls = STATE_CLASSES.has(state) ? state : ''
-  return `<svg class="mk${cls ? ` ${cls}` : ''}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`
+  return `<svg class="mk${stateClass(state)}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`
 }
 
 function chip(state: string): string {
-  const cls = STATE_CLASSES.has(state) ? state : ''
-  return `<span class="chip${cls ? ` ${cls}` : ''}">${esc(state)}</span>`
+  return `<span class="chip${stateClass(state)}">${esc(state)}</span>`
 }
 
 // Icon paths for move buttons
@@ -176,12 +176,19 @@ export function progress(demands: { state: string }[]): { done: number; total: n
   return { done, total, dropped, text }
 }
 
+/** Split fronts into live (not done/parked or matched) and finished (done/parked and not matched). */
+function splitFronts(view: PanelView): { live: PanelView['fronts']; finished: PanelView['fronts'] } {
+  const live = view.fronts.filter((f) => !['done', 'parked'].includes(f.front.state) || f.matched)
+  const finished = view.fronts.filter((f) => ['done', 'parked'].includes(f.front.state) && !f.matched)
+  return { live, finished }
+}
+
 /** Whether the finished fronts of a view show: as set by hand, else only when the pane holds nothing else. */
 export function doneIsOpen(view: PanelView, opened: Opened): boolean {
   const byHand = opened.done.get(view.id)
   if (byHand !== undefined) return byHand
   // Open by default only when the pane holds nothing else
-  const live = view.fronts.filter((f) => !['done', 'parked'].includes(f.front.state) || f.matched)
+  const { live } = splitFronts(view)
   return live.length === 0 && view.noFront.length === 0 && view.noDemand.length === 0
 }
 
@@ -210,10 +217,9 @@ function planRowHtml(p: Plan): string {
 
 /** Render a demand row (with its plans). */
 function demandRowHtml(d: { demand: Demand; plans: Plan[] }): string {
-  const stateClass = d.demand.state === 'done' ? ' done' : d.demand.state === 'dropped' ? ' dropped' : ''
-  const colorClass = STATE_CLASSES.has(d.demand.state) ? ` ${d.demand.state}` : ''
+  const stateRowClass = d.demand.state === 'done' ? ' done' : d.demand.state === 'dropped' ? ' dropped' : ''
   const stale = d.demand.stale ? ' <em>being written</em>' : ''
-  let html = `<div class="row${stateClass}">${mark(d.demand.state)}<span class="rt">${esc(d.demand.title)}${stale}</span><span class="rs${colorClass}">${esc(d.demand.state)}</span></div>`
+  let html = `<div class="row${stateRowClass}">${mark(d.demand.state)}<span class="rt">${esc(d.demand.title)}${stale}</span><span class="rs${stateClass(d.demand.state)}">${esc(d.demand.state)}</span></div>`
   for (const p of d.plans) {
     html += planRowHtml(p)
   }
@@ -237,10 +243,7 @@ function frontCardHtml(f: PanelView['fronts'][number]): string {
 
 /** Render the fronts pane. */
 function frontsPaneHtml(view: PanelView, opened: Opened): string {
-  // Live fronts: not done or parked, or matched
-  const live = view.fronts.filter((f) => !['done', 'parked'].includes(f.front.state) || f.matched)
-  // Finished: done or parked and not matched
-  const finished = view.fronts.filter((f) => ['done', 'parked'].includes(f.front.state) && !f.matched)
+  const { live, finished } = splitFronts(view)
 
   let html = ''
   // Fronts heading and live front cards
@@ -282,10 +285,6 @@ function findFrontTitle(view: PanelView, demandId: string): string {
       if (d.demand.id === demandId) return f.front.title
     }
   }
-  // Check noFront
-  for (const d of view.noFront) {
-    if (d.demand.id === demandId) return 'No front'
-  }
   return 'No front'
 }
 
@@ -306,7 +305,7 @@ function priorityPaneHtml(view: PanelView): string {
     let num = 0
     for (const row of view.priority) {
       if (row.kind === 'gone') {
-        html += `<div class="row q gone"><span class="no"></span><span class="rt">${esc(row.ref.replace(/^(demands|backlog)\//, 'gone: $1/'))}</span></div>`
+        html += `<div class="row q gone"><span class="no"></span><span class="rt">gone: ${esc(row.ref)}</span></div>`
         continue
       }
       if (row.kind === 'unreadable') {
@@ -358,8 +357,7 @@ function backlogPaneHtml(view: PanelView, opened: Opened): string {
     for (const b of view.backlog) {
       const stale = b.stale ? ' <em>being written</em>' : ''
       const link = b.link ? `<small class="lk">${esc(b.link)}</small>` : ''
-      const colorClass = STATE_CLASSES.has(b.state) ? ` ${b.state}` : ''
-      html += `<div class="row ${b.state}">${mark(b.state)}<span class="rt">${esc(b.label)}${stale}${link}</span><span class="rs${colorClass}">${esc(b.state)}</span></div>`
+      html += `<div class="row">${mark(b.state)}<span class="rt">${esc(b.label)}${stale}${link}</span><span class="rs${stateClass(b.state)}">${esc(b.state)}</span></div>`
     }
     html += '</div>'
   } else {
@@ -374,7 +372,7 @@ function headHtml(view: PanelView): string {
   const allDemands = [...view.fronts.flatMap((f) => f.demands.map((d) => d.demand)), ...view.noFront.map((d) => d.demand)]
   const p = progress(allDemands)
   const frontWord = view.fronts.length === 1 ? 'front' : 'fronts'
-  const demandText = p.total === 0 && p.dropped === 0 ? 'no demands' : `${p.done} of ${p.total} demands done`
+  const demandText = p.total === 0 ? 'no demands' : `${p.done} of ${p.total} demands done`
   return `<div class="ih"><div class="it"><h2>${esc(view.initiative.title)}</h2>${chip(view.initiative.state)}</div><div class="im">${esc(view.initiative.date)}<span class="sum"> \u00b7 ${view.fronts.length} ${frontWord} \u00b7 ${demandText}</span></div></div>`
 }
 

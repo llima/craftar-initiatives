@@ -191,3 +191,16 @@ test('the sheet shows one pane, spaces it, and lets hidden win', () => {
   assert.match(PANEL_CSS, /\n\.pane \{[^}]*display: flex;[^}]*flex-direction: column;[^}]*gap: 10px;/)
   assert.match(PANEL_CSS, /\n\.bar \{[^}]*appearance: none;/)
 })
+
+test('a backlog state that is not known is text only too', () => {
+  const bad = 'x" onclick="y' as 'new'
+  const p = pane(html({ backlog: [item('i', bad)], priority: [{ ref: 'backlog/i', kind: 'backlog', id: 'i', title: 'Item i', state: bad, movable: true, stale: false }] }), 'backlog')
+  assert.ok(!p.includes('onclick="'), p)
+  assert.ok(p.includes('x&quot; onclick=&quot;y'))
+})
+
+test('the head says no demands when all were dropped', () => {
+  const all = text(html({ fronts: [front('1', 'parked', [demand('a', 'dropped')])] }))
+  assert.ok(all.includes('1 front \u00b7 no demands'), all)
+  assert.ok(!all.includes('0 of 0'))
+})

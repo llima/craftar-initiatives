@@ -341,10 +341,6 @@ h2 {
   background: var(--ini-ok);
   border-radius: 2px;
 }
-.bar::-moz-progress-bar {
-  background: var(--ini-ok);
-  border-radius: 2px;
-}
 .mk {
   width: 14px;
   height: 14px;
