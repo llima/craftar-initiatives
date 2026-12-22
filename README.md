@@ -23,7 +23,7 @@ Orca asks you to approve it and lists the two capabilities it asks for; the Warn
 
 The plugin shows an initiative; it creates none. An initiative is a folder of small Markdown files in your repository, written by whoever plans the work: an agent session that coordinates others, or you, by hand. With no folder, the panel says `No initiative for this worktree.`
 
-It is `docs/initiatives/<YYYY-MM-DD>-<slug>/` in the main checkout of the repository, or of a folder above it, and every linked worktree finds the same one. A project added to Orca as a plain folder, not a git repository, is not supported yet. It is working state, so consider adding `docs/initiatives/` to `.gitignore`.
+It is `docs/initiatives/<YYYY-MM-DD>-<slug>/` in the main checkout of the repository, or of a folder above it, and every linked worktree finds the same one. It is working state, so consider adding `docs/initiatives/` to `.gitignore`. A project added to Orca as a plain folder, not a git repository, is not supported yet.
 
 A file starts with its keys between two `---` lines, one `key: value` a line; what follows is its text, which the screen shows. A file's name without `.md` is its id: lower case letters, digits and hyphens. The smallest whole example:
 
