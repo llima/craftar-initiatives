@@ -1,4 +1,4 @@
-// Tests for screen.ts over a file whose initiative is not among those of the workspace in focus.
+// Tests for screen.ts over a file whose initiative is none of those of the workspace in focus.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, both, documentOfB, view, withScreen } from '../test-support/screen-frame'
@@ -10,7 +10,7 @@ test('a file that matches no initiative: the screen says so, and shows none unti
     const html = () => byId('content').innerHTML
     const nothing = () => {
       assert.equal(title(), '')
-      assert.ok(html().includes('not among those of the workspace in focus'), html())
+      assert.ok(html().includes('Could not tell which initiative'), html())
       assert.ok(!html().includes('data-save') && !html().includes('data-move') && !html().includes('data-toggle'), 'nothing to write with')
     }
     nothing()

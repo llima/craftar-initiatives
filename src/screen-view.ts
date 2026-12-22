@@ -64,7 +64,7 @@ export function noneChosenHtml(all: PanelView[], file: FileText): string {
   if (file.state === 'waiting') return '<p class="muted">Reading.</p>'
   const why = file.state === 'refused'
     ? 'Orca did not give the text of this file.'
-    : 'The initiative of this file is not among those of the workspace in focus.'
+    : 'Could not tell which initiative of the workspace in focus this file is.'
   return `<section><p class="muted">${why} Choose one to see it.</p>${pickHtml(null, all)}</section>`
 }
 
