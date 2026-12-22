@@ -7,7 +7,7 @@ import type { OrcaFrameApi } from 'orca/frame'
 import { startPage } from './page'
 import { drawMarkdown } from './markdown'
 import { SCREEN_CSS } from './screen-styles'
-import { chosen, drawerHead, pickView, screenHtml, screenShellHtml } from './screen-view'
+import { chosen, drawerHead, noneChosenHtml, pickView, screenHtml, screenShellHtml, type FileText } from './screen-view'
 import type { PanelAnswer, PanelView } from './panel-view'
 
 declare const orca: Pick<OrcaFrameApi, 'document' | 'plugin'>
@@ -17,7 +17,7 @@ let all: PanelView[] = []
 /** The one the person chose, and the one of the opened file; the first wins. */
 let picked: string | null = null
 let matched: string | null = null
-let documentText: string | null = null
+let file: FileText = { state: 'waiting' }
 
 /** The item in the drawer: whose it is, and the key of the button that opened it. */
 let open: { initiative: string; ref: string; key: string } | null = null
@@ -25,12 +25,14 @@ let open: { initiative: string; ref: string; key: string } | null = null
 let asked = 0
 /** What the drawer shows: an item's text, or words of ours in its place. */
 let body: { of: 'text' | 'say'; text: string } | null = null
+/** The drawer's head as last drawn; the browser writes it back in other words. */
+let head = ''
 
 const page = startPage({
   css: SCREEN_CSS,
   shell: screenShellHtml(),
   shown: () => { const view = current(); return view ? [view] : [] },
-  html: (answer, opened) => answer.views.map((view) => screenHtml(view, all, opened)).join(''),
+  html: (answer, opened) => (answer.views[0] ? screenHtml(answer.views[0], all, opened) : noneChosenHtml(all, file)),
   onAnswer,
   onDraw,
 })
@@ -47,7 +49,8 @@ function current(): PanelView | null {
 
 /** Orca gives the page its document's text and never its path, so the initiative is found by its keys. */
 function matchDocument(): void {
-  if (matched === null && documentText !== null) matched = pickView(all, documentText)
+  // The match stays while its file is edited after the tab opened
+  if (file.state === 'read') matched = pickView(all, file.text) ?? matched
 }
 
 function onAnswer(answer: PanelAnswer): void {
@@ -134,7 +137,9 @@ async function ask(): Promise<void> {
 /** The head stays as it was when the item is no longer in the answer. */
 function drawHead(view: PanelView, ref: string): void {
   const html = drawerHead(view, ref)
-  if (html !== null && html !== headEl.innerHTML) headEl.innerHTML = html
+  if (html === null || html === head) return
+  head = html
+  headEl.innerHTML = html
 }
 
 function setNote(text: string): void {
@@ -174,18 +179,24 @@ function plain(tag: string, className: string, text: string): void {
 
 document.getElementById('drawerClose')!.addEventListener('click', () => close(true))
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') close(true)
+  // In a box being typed in, Escape is the box's
+  const { tagName } = e.target as HTMLElement
+  if (e.key === 'Escape' && !['TEXTAREA', 'INPUT', 'SELECT'].includes(tagName)) close(true)
 })
 
-orca.document?.get().then(
-  ({ content: sent }) => {
-    if (sent.kind !== 'text') return
-    documentText = sent.text
-    matchDocument()
-    followInitiative()
-    page.redraw()
-  },
-  () => {
-    // With no document the first initiative shows
-  }
-)
+/** The document is here, or will not come. */
+function onFile(now: FileText): void {
+  file = now
+  matchDocument()
+  followInitiative()
+  page.redraw()
+}
+
+if (orca.document) {
+  orca.document.get().then(
+    ({ content: sent }) => onFile(sent.kind === 'text' ? { state: 'read', text: sent.text } : { state: 'refused' }),
+    () => onFile({ state: 'refused' })
+  )
+} else {
+  onFile({ state: 'refused' })
+}

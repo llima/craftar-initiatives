@@ -66,6 +66,14 @@ test('the screen', async (t) => {
       assert.equal(doc.activeElement?.dataset.key, 'head:initiative')
     })
 
+    await t.test('Escape in a box being typed in leaves the drawer as it is', async () => {
+      await press(item('head:initiative'))
+      pressKey('Escape', { tagName: 'TEXTAREA' })
+      assert.equal(drawer.hidden, false)
+      pressKey('Escape')
+      assert.equal(drawer.hidden, true)
+    })
+
     await t.test('a failed read leaves the text and asks nothing; the next good one asks again', async () => {
       await press(item('front:fronts/1-pages'))
       const kept = byId('drawerText').kids[0]

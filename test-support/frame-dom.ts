@@ -258,7 +258,7 @@ export type Frame = {
   postPluginEvent: (event: string) => void
   visibility: { state: 'visible' | 'hidden' }
   /** A key pressed on the page: what listens on the document hears it. */
-  pressKey: (key: string) => void
+  pressKey: (key: string, target?: { tagName: string }) => void
 }
 
 export type FrameOptions = {
@@ -413,8 +413,8 @@ export async function withFrame(
         }
       },
       visibility,
-      pressKey: (key) => {
-        for (const f of docListeners.keydown ?? []) f({ key, preventDefault: () => {} })
+      pressKey: (key, target = { tagName: 'BODY' }) => {
+        for (const f of docListeners.keydown ?? []) f({ key, target, preventDefault: () => {} })
       },
     })
   } finally {

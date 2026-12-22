@@ -38,16 +38,16 @@ describe('pickView: the initiative of the opened file', () => {
 })
 
 describe('chosen: what the screen shows', () => {
-  it('the pick, else the opened file\'s, else the first, else none', () => {
+  it('the pick, else the opened file\'s, else none: never a guess', () => {
     assert.equal(chosen([a, b], A, B)?.id, A)
     assert.equal(chosen([a, b], null, B)?.id, B)
-    assert.equal(chosen([a, b], null, null)?.id, A)
+    assert.equal(chosen([a, b], null, null), null)
     assert.equal(chosen([], A, B), null)
   })
   it('a pick that is gone gives way until it is back', () => {
     assert.equal(chosen([b], A, B)?.id, B)
     assert.equal(chosen([a, b], A, B)?.id, A)
-    assert.equal(chosen([a], null, B)?.id, A)
+    assert.equal(chosen([a], null, B), null)
   })
 })
 

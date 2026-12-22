@@ -18,10 +18,11 @@ export function pickView(views: PanelView[], documentText: string): string | nul
   return same.length === 1 ? same[0].id : null
 }
 
-/** What to show: the person's pick while it is there, else the opened file's, else the first. */
+/** What to show: the person's pick while it is there, else the opened file's, else none: another one would be a guess,
+ * and what is pressed here writes into the one shown. */
 export function chosen(views: PanelView[], picked: string | null, matched: string | null): PanelView | null {
   const byId = (id: string | null) => views.find((v) => v.id === id)
-  return byId(picked) ?? byId(matched) ?? views[0] ?? null
+  return byId(picked) ?? byId(matched) ?? null
 }
 
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>'
@@ -47,12 +48,24 @@ ${LOGO_ICON}
 }
 
 /** The select of the initiatives, only when there is a choice. */
-function pickHtml(view: PanelView, all: PanelView[]): string {
-  if (all.length < 2) return ''
-  const options = all
-    .map((v) => `<option value="${esc(v.id)}"${v.id === view.id ? ' selected' : ''}>${esc(v.initiative?.title ?? v.id)}</option>`)
+function pickHtml(view: PanelView | null, all: PanelView[]): string {
+  if (view && all.length < 2) return ''
+  const options = (view ? '' : '<option value="" selected disabled>Choose one</option>') + all
+    .map((v) => `<option value="${esc(v.id)}"${v.id === view?.id ? ' selected' : ''}>${esc(v.initiative?.title ?? v.id)}</option>`)
     .join('')
   return `<label class="pick"><span>Initiative</span><select id="pick" data-key="pick">${options}</select></label>`
+}
+
+/** Where the opened file stands: not here yet, not given by Orca, or its text. */
+export type FileText = { state: 'waiting' } | { state: 'refused' } | { state: 'read'; text: string }
+
+/** With no initiative to show: why, and the list to pick from. */
+export function noneChosenHtml(all: PanelView[], file: FileText): string {
+  if (file.state === 'waiting') return '<p class="muted">Reading.</p>'
+  const why = file.state === 'refused'
+    ? 'Orca did not give the text of this file.'
+    : 'The initiative of this file is not among those of the workspace in focus.'
+  return `<section><p class="muted">${why} Choose one to see it.</p>${pickHtml(null, all)}</section>`
 }
 
 /** One initiative, whole: its fronts as a board, its priority and backlog beside it. */
@@ -64,14 +77,14 @@ export function screenHtml(view: PanelView, all: PanelView[], opened: Opened): s
   return `<section data-initiative="${esc(view.id)}">${pick}${headHtml(view, true)}${writableNote(view)}<div class="cols"><div class="pane fronts board">${frontsPaneHtml(view, opened, true)}${unreadableHtml(view.unreadable)}</div><div class="side"><div class="pane priority"><h3 class="sec">Priority</h3>${priorityPaneHtml(view, true)}</div><div class="pane backlog">${backlogPaneHtml(view, opened, true)}</div></div></div></section>`
 }
 
-type Head = { title: string; state: string; stale: boolean; facts: [string, string | undefined][] }
+type Head = { title: string; state: string; facts: [string, string | undefined][] }
 
 /** What an answer of `ini.read` says of an item, or null when it no longer holds it. */
 function headOf(view: PanelView, ref: string): Head | null {
   const i = view.initiative
   if (!i) return null
   if (ref === 'initiative') {
-    return { title: i.title, state: i.state, stale: i.stale, facts: [['Date', i.date], ['Run', i.run]] }
+    return { title: i.title, state: i.state, facts: [['Date', i.date], ['Run', i.run]] }
   }
   const at = ref.indexOf('/')
   const folder = ref.slice(0, at)
@@ -95,7 +108,7 @@ function headOf(view: PanelView, ref: string): Head | null {
     return { ...p, facts: [['Demand', demand], ['Proof', p.proof]] }
   }
   const b = view.backlog.find((x) => x.id === id)
-  return b ? { title: b.label, state: b.state, stale: b.stale, facts: [['Link', b.link], ['Created', b.created]] } : null
+  return b ? { title: b.label, state: b.state, facts: [['Link', b.link], ['Created', b.created]] } : null
 }
 
 /** The drawer's head: the item's title, state and what else its file says; null when it is not there. */
