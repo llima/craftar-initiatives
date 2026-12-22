@@ -111,7 +111,7 @@ What is open and what is typed stay in the page's memory only: a reload clears t
 The whole initiative in one editor tab: the fronts as a board, the priority and the backlog beside it, with the same New item and move buttons as the panel. A press on a title opens that item's text in a drawer; Escape closes it. A link in a text is shown, not followed. With more than one initiative, a list at the top chooses which.
 
 - **Open it** with Open screen in the panel. Orca opens a plugin's editor only over a file, so the tab is the initiative's own `initiative.md`; the screen never edits it.
-- Orca opens `initiative.md` as Markdown until you open its screen. That window then keeps the screen for that file, and switching the tab to Source brings the text back.
+- Orca opens `initiative.md` as Markdown until you open its screen. That window then keeps the screen for that file, and switching the tab to Source brings the text back. After Orca restarts the file opens as Markdown again: press Open screen.
 - Orca opens the tab in the workspace that holds the file, and brings that workspace into focus. Opened from a linked worktree or from a project inside the folder, that is another workspace, and `This worktree` follows the focus.
 - When no open workspace on this computer holds the file, the press is refused, because Orca would add the folder to your projects.
 
