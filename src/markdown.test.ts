@@ -106,8 +106,14 @@ test('a numbered line breaks into a paragraph only at 1', () => {
   assert.equal(md('Steps:\n1. one'), '<p>Steps:</p><ol><li>one</li></ol>')
 })
 
+test('what separates a table\'s head', () => {
+  const table = (line: string) => md(`a|b\n${line}`).includes('<table')
+  for (const line of ['-|-', '|-|-|', ' | :-- | --: | ', ':-:|-', '\t|--|--', '|-|', '-|-|-']) assert.ok(table(line), line)
+  for (const line of ['|', '||', '|-||-|', '- -|-', '::-|-', '-|x', 'a|-', '||-|-|', '-|']) assert.equal(table(line), line === '-|', line)
+})
+
 test('a message built to be slow or deep draws in time, keeps its words, and never throws', () => {
-  for (const [name, text] of [['heading spaces', '# a' + ' '.repeat(60_000) + 'b'], ['heading line separators', '# ' + ' '.repeat(60_000) + 'b\u2028'], ['a wide row', '|a|\n|-|\n|' + 'x|'.repeat(3000) + '\n' + '|y|\n'.repeat(1500)], ['stars', 'a *'.repeat(70_000)], ['brackets', '[a '.repeat(70_000)], ['ticks', '` a '.repeat(50_000)], ['strikes', '~~a '.repeat(50_000)], ['quotes', '> '.repeat(5000) + 'deep'], ['lists', '- '.repeat(5000) + 'deep'], ['marks', '*a '.repeat(3000) + 'b' + '*'.repeat(3000)], ['labels', '['.repeat(3000) + 'deep' + '](u)'.repeat(3000)]]) {
+  for (const [name, text] of [['heading spaces', '# a' + ' '.repeat(60_000) + 'b'], ['heading line separators', '# ' + ' '.repeat(60_000) + 'b\u2028'], ['delimiter spaces', 'a|b\n' + ' '.repeat(60_000) + 'x'], ['delimiter dash and spaces', 'a|b\n-' + ' '.repeat(60_000) + 'x'], ['many tables', ('|a|\n|-|\n|' + 'x|'.repeat(95) + '\n' + '|y|\n'.repeat(95) + '\n').repeat(300)], ['a wide row', '|a|\n|-|\n|' + 'x|'.repeat(3000) + '\n' + '|y|\n'.repeat(1500)], ['stars', 'a *'.repeat(70_000)], ['brackets', '[a '.repeat(70_000)], ['ticks', '` a '.repeat(50_000)], ['strikes', '~~a '.repeat(50_000)], ['quotes', '> '.repeat(5000) + 'deep'], ['lists', '- '.repeat(5000) + 'deep'], ['marks', '*a '.repeat(3000) + 'b' + '*'.repeat(3000)], ['labels', '['.repeat(3000) + 'deep' + '](u)'.repeat(3000)]]) {
     const start = performance.now()
     const got = md(text)
     assert.ok(performance.now() - start < 2000, `${name}: ${Math.round(performance.now() - start)} ms`)

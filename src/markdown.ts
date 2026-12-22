@@ -3,7 +3,8 @@
 // every text set as a text node. No markup of the message is ever read as markup: `<b>` stays the text `<b>`. A link is
 // its text and its address beside it, not a link; an image is its alt text. Broken Markdown falls back to its text.
 // Copied from Craftar Graph's src/canvas/markdown.ts (llima/craftar-graph 3dbba9a), our own file, not ported from
-// Swarm Graph. A fix here is a fix there.
+// Swarm Graph. It differs from that commit where a text could hold the page up (headingText, isDelim, CELLS): Craftar
+// Graph needs the same fixes. A fix here is a fix there.
 
 type Inline =
   | { t: 'text'; text: string }
@@ -27,7 +28,15 @@ const HR = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/s
 const QUOTE = /^ {0,3}> ?(.*)$/
 const ITEM = /^( *)([-*+]|(\d{1,9})[.)])(?:[ \t]+(.*)|$)/
-const DELIM = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
+const DELIM_CELL = /^:?-+:?$/
+
+/** Whether a line is what separates a table's head from its rows. Cell by cell: one pattern for it is slow on spaces. */
+function isDelim(l: string): boolean {
+  let s = l.trim()
+  if (s.startsWith('|')) s = s.slice(1)
+  if (s.endsWith('|')) s = s.slice(0, -1)
+  return s.split('|').every((c) => DELIM_CELL.test(c.trim()))
+}
 
 /** A heading's text without the marks that may close it. By hand: a pattern for it is slow on a long run of spaces. */
 function headingText(s: string): string {
@@ -43,9 +52,12 @@ const blank = (l: string) => l.trim() === ''
 const DEPTH = 24
 const SCAN = 400_000
 let budget = SCAN
+/** How many table cells one text may have: one wide row widens every other, and past this a table is drawn as typed. */
+const CELLS = 10_000
+let cellsLeft = CELLS
 const spend = (n: number) => (budget -= n) > 0
 const indent = (l: string) => l.length - l.trimStart().length
-const isTable = (l: string, next: string | undefined) => l.includes('|') && next !== undefined && DELIM.test(next) && (next.includes('|') || l.trim().includes('|'))
+const isTable = (l: string, next: string | undefined) => l.includes('|') && next !== undefined && isDelim(next) && (next.includes('|') || l.trim().includes('|'))
 /** A numbered line breaks into a paragraph only at 1, as on GitHub: "2024. was a year" stays text. */
 const interrupts = (l: string, next: string | undefined) => starts(l, next) && !/^ *(?!1[.)])\d{1,9}[.)]/.test(l)
 const starts = (l: string, next: string | undefined) => FENCE.test(l) || HR.test(l) || HEADING.test(l) || QUOTE.test(l) || ITEM.test(l) || isTable(l, next)
@@ -150,8 +162,8 @@ function table(lines: string[], i: number, out: Block[]): number {
   const rows: string[][] = []
   for (i += 2; i < lines.length && !blank(lines[i]) && lines[i].includes('|'); i++) rows.push(cells(lines[i]))
   const width = Math.max(head.length, ...rows.map((r) => r.length))
-  // One wide row widens every other: past this many cells the table is drawn as it was typed
-  if (width * (rows.length + 1) > 10_000) {
+  cellsLeft -= width * (rows.length + 1)
+  if (cellsLeft < 0) {
     out.push({ t: 'pre', text: lines.slice(from, i).join('\n') })
     return i
   }
@@ -329,5 +341,6 @@ function drawBlocks(into: HTMLElement, list: Block[], doc: Doc, tight = false): 
 /** Draws `text` as Markdown at the end of `into`. */
 export function drawMarkdown(into: HTMLElement, text: string, doc: Doc = document): void {
   budget = SCAN
+  cellsLeft = CELLS
   drawBlocks(into, blocks(text.replace(/\r\n?/g, '\n').replace(/^\t+/gm, (t) => '    '.repeat(t.length)).split('\n')), doc)
 }
