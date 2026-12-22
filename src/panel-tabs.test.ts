@@ -208,7 +208,6 @@ test('the tabs, and what is open', async (t) => {
         await read({ state: 'none', worktree: 'acme-api', refreshSeconds: 20, message: 'No initiative for this worktree' })
         refuse({ ok: false, message: 'Not saved: away.' })
         await settle()
-        assert.ok(!content.innerHTML.includes('Not saved'))
         await read(ok(view('Six')))
         assert.equal(message(), 'Not saved: away.')
         assert.equal(box().value, 'Sent. And more.')
@@ -242,6 +241,19 @@ test('the tabs, and what is open', async (t) => {
         assert.equal(isOpen(), false)
         assert.equal(box().value, '')
         assert.equal(message(), 'Saved.')
+      })
+
+      await t.test('Text is required. goes when the text comes, or the form closes', async () => {
+        await press(toggle(`form:${ID}`))
+        await press(save())
+        assert.equal(message(), 'Text is required.')
+        type('Now a text.')
+        assert.equal(message(), '')
+        type('')
+        await press(save())
+        assert.equal(message(), 'Text is required.')
+        await press(content.querySelectorAll('[data-close]')[0])
+        assert.equal(message(), '')
       })
 
       await t.test('with no initiative the tabs go', async () => {

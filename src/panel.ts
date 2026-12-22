@@ -41,6 +41,8 @@ const priorityTextByInitiative: Map<string, string | null> = new Map()
 const saveMessages: Map<string, string> = new Map()
 const priorityMessages: Map<string, string> = new Map()
 
+const TEXT_REQUIRED = 'Text is required.'
+
 // What is open: page state, in memory only
 const openForms: Set<string> = new Set()
 const doneOpen: Map<string, boolean> = new Map()
@@ -304,6 +306,10 @@ function setupToggles(views: PanelView[]): void {
     btn.addEventListener('click', () => {
       // Close the form but keep its text
       openForms.delete(id)
+      // Clear "Text is required." when the form closes
+      if (saveMessages.get(id) === TEXT_REQUIRED) {
+        saveMessages.delete(id)
+      }
       draw()
       // Focus the New item button
       focusToggle(`form:${id}`)
@@ -360,6 +366,12 @@ function setupForm(
   // Track form changes
   textarea.addEventListener('input', () => {
     formState.set(view.id, { text: textarea.value, link: linkInput.value })
+    // Clear "Text is required." when the text is no longer blank
+    if (textarea.value.trim() && saveMessages.get(view.id) === TEXT_REQUIRED) {
+      saveMessages.delete(view.id)
+      const msgEl = document.getElementById(`saveMsg-${view.id}`)
+      if (msgEl) msgEl.textContent = ''
+    }
   })
   linkInput.addEventListener('input', () => {
     formState.set(view.id, { text: textarea.value, link: linkInput.value })
@@ -380,9 +392,9 @@ function setupForm(
 
     if (!text) {
       // Store message for persistence across reads
-      saveMessages.set(view.id, 'Text is required.')
+      saveMessages.set(view.id, TEXT_REQUIRED)
       const saveMsg = document.getElementById(`saveMsg-${view.id}`)
-      if (saveMsg) saveMsg.textContent = 'Text is required.'
+      if (saveMsg) saveMsg.textContent = TEXT_REQUIRED
       return
     }
 

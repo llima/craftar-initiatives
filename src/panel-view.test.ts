@@ -329,7 +329,7 @@ describe('CSS rules', () => {
     assert.match(content, /(^| )scrollbar-width: thin;/)
   })
 
-  test('the panel keeps the padding of Craftar Graph from 520 px on', () => {
+  test('the panel keeps the padding of Craftar Graph from 520 px on, with a top inset of its own', () => {
     assert.match(rule(wideCss, 'header'), /(^| )padding-inline: 24px;/)
     assert.match(rule(wideCss, '.content'), /(^| )padding: 12px 13px 24px 24px;/)
     assert.match(rule(wideCss, '.content'), /(^| )gap: 12px;/)
