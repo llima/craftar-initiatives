@@ -95,13 +95,18 @@ export const SCREEN_CSS = `${PANEL_CSS}
   background: var(--ini-bg);
   border-left: 1px solid var(--ini-border);
 }
-.drawer .dh {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+.drawer > .icon-btn {
+  float: right;
+  position: sticky;
+  top: 0;
+  margin-left: 8px;
+  background: var(--ini-bg);
 }
-.drawer .dh h2 {
-  flex: 1 1 0;
+.drawer > div > h2 {
+  margin-bottom: 6px;
+}
+.drawer .chip {
+  display: inline-block;
 }
 .drawer dl {
   display: grid;
@@ -156,6 +161,7 @@ export const SCREEN_CSS = `${PANEL_CSS}
 .md .mdu { color: var(--ini-muted); overflow-wrap: anywhere; }
 .md .mdi { font-style: italic; }
 .md > .plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+.md > .say { color: var(--ini-muted); }
 @media (max-width: 899px) {
   .cols {
     grid-template-columns: minmax(0, 1fr);

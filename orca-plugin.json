@@ -30,6 +30,18 @@
         "ui": "html"
       }
     ],
+    "customEditors": [
+      {
+        "id": "screen",
+        "title": "Craftar Initiatives",
+        "filenames": [
+          "initiative.md"
+        ],
+        "priority": "option",
+        "entry": "src/screen.ts",
+        "frame": "isolated"
+      }
+    ],
     "commands": [
       {
         "id": "craftar-initiatives.open",

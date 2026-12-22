@@ -50,24 +50,29 @@ test('contributes.panels deep equal one panel with the logo squares icon', () =>
   assert.equal(panel.ui, 'html')
 })
 
+test('contributes.customEditors deep equal the screen: initiative.md by its name, never by default', () => {
+  assert.deepEqual(manifest.contributes.customEditors, [
+    { id: 'screen', title: 'Craftar Initiatives', filenames: ['initiative.md'], priority: 'option', entry: 'src/screen.ts', frame: 'isolated' }
+  ])
+})
+
 test('contributes.commands deep equal the one command', () => {
   assert.deepEqual(manifest.contributes.commands, [
     { id: 'craftar-initiatives.open', title: 'Craftar Initiatives: open the panel' }
   ])
 })
 
-test('contributes has no keybindings, statusBarItems, events, hooks, customEditors, newFiles', () => {
+test('contributes has no keybindings, statusBarItems, events, hooks, newFiles', () => {
   assert.equal(manifest.contributes.keybindings, undefined)
   assert.equal(manifest.contributes.statusBarItems, undefined)
   assert.equal(manifest.contributes.events, undefined)
   assert.equal(manifest.contributes.hooks, undefined)
-  assert.equal(manifest.contributes.customEditors, undefined)
   assert.equal(manifest.contributes.newFiles, undefined)
 })
 
-test('contributes keys are exactly panels, commands, settings', () => {
+test('contributes keys are exactly panels, commands, customEditors, settings', () => {
   const keys = Object.keys(manifest.contributes).sort()
-  assert.deepEqual(keys, ['commands', 'panels', 'settings'])
+  assert.deepEqual(keys, ['commands', 'customEditors', 'panels', 'settings'])
 })
 
 test('contributes.settings deep equal the two settings', () => {

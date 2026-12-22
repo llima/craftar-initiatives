@@ -282,3 +282,12 @@ test('no await between writeLock = true and finally in src/worker.ts', () => {
 test('awaitInsideLock control: sample with await returns true', () => {
   assert.equal(awaitInsideLock('writeLock = true\nif (x) { writeLock = false; return }\nawait y()\n} finally {\nwriteLock = false\n'), true)
 })
+
+test('no file under src/ edits the document of the screen', () => {
+  const edits = /applyEdit|\.session\(/
+  assert.match('orca.document.applyEdit(x)', edits)
+  assert.match('orca.document.session()', edits)
+  for (const f of files(join(ROOT, 'src')).filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f))) {
+    assert.doesNotMatch(readFileSync(f, 'utf8'), edits, relative(ROOT, f))
+  }
+})

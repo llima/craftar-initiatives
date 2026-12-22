@@ -19,9 +19,9 @@ function loads(entry: string, seen = new Set<string>()): Set<string> {
   return seen
 }
 
-const PAGES = ['src/panel.ts']
+const PAGES = ['src/panel.ts', 'src/screen.ts']
 
-test('the panel loads no Node module: a page of Orca cannot', () => {
+test('the panel and the screen load no Node module: a page of Orca cannot', () => {
   for (const entry of PAGES) {
     const nodeOnes = [...loads(join(ROOT, entry))].filter((s) => s.startsWith('node:') || /^(fs|path|os|child_process)$/.test(s)).map((s) => s)
     assert.deepEqual(nodeOnes, [], `${entry} loads ${nodeOnes.join(', ')} (through ${[...loads(join(ROOT, entry))].filter((f) => f.endsWith('.ts')).map((f) => relative(ROOT, f)).join(', ')})`)

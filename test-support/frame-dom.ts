@@ -113,6 +113,10 @@ export class El {
     if (!this.on[name]) this.on[name] = []
     this.on[name].push(f)
   }
+  /** The text of this element and all below it, as a real textContent reads. */
+  text(): string {
+    return this.textContent + this.kids.map((k) => k.text()).join('')
+  }
   setPointerCapture(): void {}
   releasePointerCapture(): void {}
   cloneNode(): El {
@@ -253,12 +257,20 @@ export type Frame = {
   /** Fire an event through orca.plugin.on (worker bridge events). */
   postPluginEvent: (event: string) => void
   visibility: { state: 'visible' | 'hidden' }
+  /** A key pressed on the page: what listens on the document hears it. */
+  pressKey: (key: string) => void
+}
+
+export type FrameOptions = {
+  /** What `orca.document` is, for an editor's page; a panel has none. */
+  document?: unknown
 }
 
 /** Puts a frame's globals in place for `run`, as Orca does before it imports an editor's entry. */
 export async function withFrame(
   request: OrcaPanelRequest,
-  run: (frame: Frame) => Promise<void>
+  run: (frame: Frame) => Promise<void>,
+  options: FrameOptions = {}
 ): Promise<void> {
   const g = globalThis as Record<string, unknown>
   const before = { orca: g.orca, document: g.document, window: g.window, CSS: g.CSS }
@@ -320,10 +332,15 @@ export async function withFrame(
     querySelector: (selector: string) => body.querySelector(selector),
     createElement: (tag: string) => {
       const el = new El()
-      if (tag === 'style') el.textContent = ''
+      el.tagName = tag.toUpperCase()
       return el
     },
-    createTextNode: () => new El(),
+    createTextNode: (text: string) => {
+      const el = new El()
+      el.tagName = '#text'
+      el.textContent = text
+      return el
+    },
     getElementById,
     addEventListener: (event: string, handler: (e: unknown) => void) => {
       if (!docListeners[event]) docListeners[event] = []
@@ -352,6 +369,7 @@ export async function withFrame(
     addEventListener: () => {},
   }
   g.orca = {
+    ...(options.document === undefined ? {} : { document: options.document }),
     // orca.on: Orca's frame events (workspace.changed, theme, etc.)
     on: (event: string, handler: () => void) => {
       frameOn.push({ event, handler })
@@ -395,8 +413,14 @@ export async function withFrame(
         }
       },
       visibility,
+      pressKey: (key) => {
+        for (const f of docListeners.keydown ?? []) f({ key, preventDefault: () => {} })
+      },
     })
   } finally {
+    // The page is hidden before it goes, so that no refresh of its outlives the frame
+    visibility.state = 'hidden'
+    for (const f of docListeners.visibilitychange ?? []) f({})
     Object.assign(g, before)
   }
 }

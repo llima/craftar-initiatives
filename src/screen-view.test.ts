@@ -1,7 +1,7 @@
 // Tests for src/screen-view.ts: which initiative the screen shows, and its HTML.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { chosen, pickView, screenHtml, screenShellHtml } from './screen-view'
+import { chosen, drawerHead, pickView, screenHtml, screenShellHtml } from './screen-view'
 import { SCREEN_CSS } from './screen-styles'
 import { NOTHING_OPEN, viewHtml, type PanelView } from './panel-view'
 
@@ -124,5 +124,29 @@ describe('the screen\'s shell and CSS', () => {
     const defined = new Set([...SCREEN_CSS.matchAll(/^\s*(--ini-[a-z-]+):/gm)].map((m) => m[1]))
     assert.deepEqual([...used].filter((v) => !defined.has(v)), [])
     assert.ok(!SCREEN_CSS.includes('--sg-'))
+  })
+})
+
+describe('drawerHead: what is known of the open item', () => {
+  const rich = view(A, 'Billing', {
+    fronts: [{ ...front('1-api', 'API', 'running'), front: { id: '1-api', title: 'API', state: 'running', agent: 'agent 2', work: ['. feat/a', 'projects/acme-api feat/a'], stale: false },
+      demands: [{ demand: { id: '1-login', title: X, front: '1-api', state: 'done', proof: 'https://acme.example/pull/1', from: 'backlog/i1', link: 'https://acme.example/x', created: '2026-12-21T09:00:00Z', stale: false },
+        plans: [{ id: '1-login-1', title: 'Login plan', demand: '1-login', state: 'draft', stale: false }] }] }],
+    noFront: [{ demand: { id: '2-loose', title: 'Loose', front: '9-none', state: 'queued', stale: false }, plans: [] }],
+    backlog: [{ id: 'i1', state: 'new', stale: false, label: 'Idea', created: '2026-12-21T09:01:00Z' }],
+  }, 'r-1')
+  const pairs = (ref: string) => [...drawerHead(rich, ref)!.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map((m) => `${m[1]}: ${m[2]}`)
+  it('holds only what the item has', () => {
+    assert.deepEqual(pairs('initiative'), ['Date: 2026-12-21', 'Run: r-1'])
+    assert.deepEqual(pairs('fronts/1-api'), ['Agent: agent 2', 'Work: . feat/a', 'Work: projects/acme-api feat/a'])
+    assert.deepEqual(pairs('demands/1-login'), ['Front: API', 'Proof: https://acme.example/pull/1', 'From: backlog/i1', 'Link: https://acme.example/x', 'Created: 2026-12-21T09:00:00Z'])
+    assert.deepEqual(pairs('demands/2-loose'), ['Front: 9-none'], 'a front that does not exist shows by its id')
+    assert.deepEqual(pairs('plans/1-login-1'), ['Demand: &lt;b&gt;x&quot;&lt;/b&gt;'])
+    assert.deepEqual(pairs('backlog/i1'), ['Created: 2026-12-21T09:01:00Z'])
+  })
+  it('is null for an item that is not there, and escapes, with no link to press', () => {
+    assert.equal(drawerHead(rich, 'demands/9-gone'), null)
+    const head = drawerHead(rich, 'demands/1-login')!
+    assert.ok(!/<b>|<a[ >]/.test(head))
   })
 })
