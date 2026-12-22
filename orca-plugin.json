@@ -3,7 +3,7 @@
   "id": "craftar-initiatives",
   "name": "Craftar Initiatives",
   "version": "0.2.0",
-  "description": "See the initiative of the worktree you are on: its fronts, demands, plans, backlog and priority. Know before you install: it may create a missing backlog/ folder, writes a new backlog item, and replaces priority.md.",
+  "description": "See an initiative's fronts, demands, plans, priority and backlog in a side panel and on a wide screen. Know before you install: on your press it may create a missing backlog/ folder, writes a new backlog item, and replaces priority.md.",
   "icon": "assets/icon.png",
   "author": {
     "name": "Luiz Lima"

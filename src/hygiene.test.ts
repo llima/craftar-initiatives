@@ -75,6 +75,15 @@ test('README first 12 lines contain trusted-worker, full rights of a Node proces
   assert.match(first12, /priority\.md/, 'first 12 lines should contain "priority.md"')
 })
 
+test('README says what the plugin runs and writes as it is: both opens, and the page, not only the panel', () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
+  const first12 = readme.split('\n').slice(0, 12).join('\n')
+  for (const text of ['only on your press', '`worktree ps`', '`plugin open` of its own panel', 'of its screen over', 'which it never edits']) {
+    assert.ok(first12.includes(text), text)
+  }
+  assert.ok(!readme.includes('since the panel showed it'), 'the screen writes priority.md too')
+})
+
 test('no relative import under src/ or test-support/ ends in .js or .ts', () => {
   const allFiles = [...files(join(ROOT, 'src')), ...files(join(ROOT, 'test-support'))]
     .filter((f) => /\.ts$/.test(f))

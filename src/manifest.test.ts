@@ -96,6 +96,12 @@ test('contributes.settings deep equal the two settings', () => {
   ])
 })
 
+const DESCRIPTION = "See an initiative's fronts, demands, plans, priority and backlog in a side panel and on a wide screen. Know before you install: on your press it may create a missing backlog/ folder, writes a new backlog item, and replaces priority.md."
+
+test('description is the one agreed, with the screen and both writes', () => {
+  assert.equal(manifest.description, DESCRIPTION)
+})
+
 test('description is at most 300 characters and contains backlog/, backlog and priority.md', () => {
   assert.ok(manifest.description.length <= 300, `description is ${manifest.description.length} characters, expected at most 300`)
   assert.ok(manifest.description.includes('backlog/'), 'description should contain "backlog/"')

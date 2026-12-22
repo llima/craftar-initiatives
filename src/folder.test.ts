@@ -2,7 +2,7 @@
 import { after, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, unlinkSync, symlinkSync, lstatSync, statSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { platform } from 'node:os'
 import { tempDir, removeTempDirs } from '../test-support/tmp'
 import {
@@ -1082,5 +1082,27 @@ describe('folder: nothing is written', () => {
     for (const [path, content] of snapshot) {
       assert.equal(currentFiles.get(path), content, `content changed: ${path}`)
     }
+  })
+})
+
+describe('the README example of an initiative folder', () => {
+  it('is read whole, with one front, one demand and one plan, and nothing unreadable', () => {
+    const readme = readFileSync(join(import.meta.dirname, '..', 'README.md'), 'utf8')
+    const examples = [...readme.matchAll(/^`(docs\/initiatives\/[^`]+)`:\n\n```[a-z]*\n([\s\S]*?)^```$/gm)]
+    const root = tempDir()
+    for (const [, path, text] of examples) {
+      mkdirSync(dirname(join(root, path)), { recursive: true })
+      writeFileSync(join(root, path), text)
+    }
+    const folders = readRoot(root, new Map())
+    assert.equal(folders.length, 1, 'one initiative')
+    const folder = folders[0]
+    assert.ok(folder.ok, JSON.stringify(folder.unreadable))
+    assert.deepEqual(folder.unreadable, [])
+    const { fronts, demands, plans } = folder
+    assert.deepEqual([fronts.length, demands.length, plans.length], [1, 1, 1])
+    assert.equal(demands[0].front, fronts[0].id)
+    assert.equal(plans[0].demand, demands[0].id)
+    assert.ok(fronts[0].work.length > 0, 'the example shows the form that marks a worktree')
   })
 })
