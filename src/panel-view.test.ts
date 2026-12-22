@@ -511,3 +511,26 @@ describe('an unreadable priority row', () => {
     assert.ok(html.includes('cannot be read: demands/3-report.md'))
   })
 })
+
+describe('Open screen', () => {
+  const ID = '2026-12-21-acme-billing'
+  const at = (more: Partial<PanelView>): string =>
+    viewHtml({ state: 'ok', worktree: null, refreshSeconds: 20, views: [{
+      id: ID, ok: true,
+      initiative: { id: ID, schema: 1, title: 'Billing', date: '2026-12-21', state: 'open', stale: false, readOnly: false },
+      matchedFront: null, writable: true, priorityWritable: true, fronts: [], noFront: [], noDemand: [], backlog: [],
+      priority: [], unreadable: [], priorityText: null, ...more,
+    }] })
+  const BUTTON = `<button type="button" class="btn" data-screen="${ID}">Open screen</button>`
+  test('is in the head, which every tab shows, whatever the initiative takes', () => {
+    for (const writable of [true, 'paused', 'closing', 'newer schema'] as const) {
+      const html = at({ writable })
+      const head = html.slice(0, html.indexOf('<div class="pane'))
+      assert.ok(head.includes(BUTTON), String(writable))
+      assert.ok(head.includes(`id="screenMsg-${ID}" role="status"`), String(writable))
+    }
+  })
+  test('is not on an initiative that cannot be read', () => {
+    assert.ok(!at({ ok: false, initiative: undefined, writable: 'unreadable' }).includes('Open screen'))
+  })
+})

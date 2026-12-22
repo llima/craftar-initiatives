@@ -390,7 +390,10 @@ export function headHtml(view: PanelView, items = false): string {
   const p = progress(allDemands)
   const frontWord = view.fronts.length === 1 ? 'front' : 'fronts'
   const demandText = p.total === 0 ? 'no demands' : `${p.done} of ${p.total} demands done`
-  return `<div class="ih"><div class="it"><h2>${titleHtml(view.initiative.title, 'initiative', 'head', items)}</h2>${chip(view.initiative.state)}</div><div class="im">${esc(view.initiative.date)}<span class="sum"> \u00b7 ${view.fronts.length} ${frontWord} \u00b7 ${demandText}</span></div></div>`
+  // The panel opens the screen; the screen does not open itself
+  const id = esc(view.id)
+  const open = items ? '' : `<button type="button" class="btn" data-screen="${id}">Open screen</button><div class="save-message" id="screenMsg-${id}" role="status"></div>`
+  return `<div class="ih"><div class="it"><h2>${titleHtml(view.initiative.title, 'initiative', 'head', items)}</h2>${chip(view.initiative.state)}</div><div class="im">${esc(view.initiative.date)}<span class="sum"> \u00b7 ${view.fronts.length} ${frontWord} \u00b7 ${demandText}</span></div>${open}</div>`
 }
 
 /** Render a single view section. */

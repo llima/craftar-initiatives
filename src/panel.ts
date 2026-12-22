@@ -6,7 +6,9 @@ import { PANEL_CSS, shellHtml, viewHtml, newItems, esc } from './panel-view'
 import type { PanelAnswer } from './panel-view'
 import { startPage } from './page'
 
-startPage({ css: PANEL_CSS, shell: shellHtml(null), html: viewHtml, onAnswer: showAnswer })
+declare const orca: { plugin: { request: (name: string, input: unknown) => Promise<unknown> } }
+
+startPage({ css: PANEL_CSS, shell: shellHtml(null), html: viewHtml, onAnswer: showAnswer, onDraw: setupScreenButtons })
 
 const content = document.getElementById('content')!
 const tabs = document.getElementById('tabs')!
@@ -27,6 +29,49 @@ function showAnswer(answer: PanelAnswer): void {
 
   const wt = 'worktree' in answer ? answer.worktree : null
   if (heading) heading.innerHTML = `Craftar Initiatives${wt ? `<span class="worktree-name">${esc(wt)}</span>` : ''}`
+}
+
+// Open screen: one at a time, and what a refusal said, by initiative
+let opening = false
+const screenMessages: Map<string, string> = new Map()
+
+function screenButtons(): HTMLButtonElement[] {
+  return [...(content.querySelectorAll('[data-screen]') as NodeListOf<HTMLButtonElement>)]
+}
+
+function sayScreen(id: string, text: string): void {
+  screenMessages.set(id, text)
+  const el = document.getElementById(`screenMsg-${id}`)
+  if (el) el.textContent = text
+}
+
+function setupScreenButtons(): void {
+  for (const button of screenButtons()) {
+    const id = button.dataset.screen!
+    button.disabled = opening
+    sayScreen(id, screenMessages.get(id) ?? '')
+    button.addEventListener('click', () => void openScreen(id))
+  }
+}
+
+/** Ask the worker to show an initiative in the wide screen. */
+async function openScreen(id: string): Promise<void> {
+  if (opening) return
+  opening = true
+  for (const b of screenButtons()) b.disabled = true
+  sayScreen(id, '')
+  let said = ''
+  try {
+    const answer = (await orca.plugin.request('ini.screen.open', { initiative: id })) as { ok: boolean; message?: string }
+    if (!answer.ok) said = answer.message ?? 'Could not open the screen.'
+  } catch {
+    said = 'Could not open the screen.'
+  }
+  opening = false
+  for (const b of screenButtons()) b.disabled = false
+  sayScreen(id, said)
+  // A held button loses the focus: after a refusal the next press is likely the same one
+  if (said && document.activeElement === document.body) screenButtons().find((b) => b.dataset.screen === id)?.focus()
 }
 
 // Set up tab click handlers

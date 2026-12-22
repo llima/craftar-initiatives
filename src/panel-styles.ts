@@ -198,6 +198,9 @@ section + section {
   gap: 8px;
   justify-content: space-between;
 }
+.ih > .btn {
+  margin-top: 6px;
+}
 h2 {
   margin: 0;
   font-size: 16px;
