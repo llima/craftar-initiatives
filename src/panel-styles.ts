@@ -90,9 +90,15 @@ button:disabled {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 12px;
+  padding: 10px 2px 24px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 .content > * {
+  flex: none;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -103,10 +109,9 @@ button:disabled {
   color: #c45f00;
 }
 section {
-  margin-bottom: 16px;
   border: 1px solid var(--ini-border);
   border-radius: 8px;
-  padding: 12px;
+  padding: 10px 12px;
 }
 section h2 {
   margin: 0 0 4px;
@@ -279,5 +284,18 @@ section h3 {
   font-size: 11px;
   color: var(--ini-muted);
   font-style: italic;
+}
+/* With room, the wider measures Craftar Graph's panel takes. */
+@media (min-width: 520px) {
+  header {
+    padding-inline: 24px;
+  }
+  .content {
+    padding: 12px 13px 24px 24px;
+    gap: 12px;
+  }
+  section {
+    padding: 12px 16px;
+  }
 }
 `
