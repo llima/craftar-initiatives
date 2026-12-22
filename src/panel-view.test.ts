@@ -164,7 +164,7 @@ describe('matched front and parallel', () => {
     const html = viewHtml(okAnswer([view]))
 
     // Check matched class and badge
-    assert.ok(html.includes('class="front matched"') || html.includes('class="front-row matched"'), 'matched class present')
+    assert.ok(html.includes('class="card front matched"'), 'matched class present')
     assert.ok(html.includes('This worktree'), 'This worktree badge present')
 
     // Check both parallel fronts have In parallel
@@ -320,8 +320,7 @@ describe('CSS rules', () => {
     const content = rule(baseCss, '.content')
     assert.match(content, /(^| )padding: 10px 2px 24px 12px;/)
     assert.match(content, /(^| )gap: 10px;/)
-    assert.match(rule(baseCss, 'section'), /(^| )padding: 10px 12px;/)
-    assert.doesNotMatch(rule(baseCss, 'section'), /margin-bottom/)
+    assert.match(rule(baseCss, '.card'), /(^| )padding: 10px 12px;/)
   })
 
   test('the scroll bar has its room kept, so the right margin does not move when the page scrolls', () => {
@@ -334,7 +333,7 @@ describe('CSS rules', () => {
     assert.match(rule(wideCss, 'header'), /(^| )padding-inline: 24px;/)
     assert.match(rule(wideCss, '.content'), /(^| )padding: 12px 13px 24px 24px;/)
     assert.match(rule(wideCss, '.content'), /(^| )gap: 12px;/)
-    assert.match(rule(wideCss, 'section'), /(^| )padding: 12px 16px;/)
+    assert.match(rule(wideCss, '.card'), /(^| )padding: 12px 16px;/)
   })
 })
 
