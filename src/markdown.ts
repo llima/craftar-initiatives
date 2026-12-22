@@ -24,10 +24,18 @@ type Block =
 
 const FENCE = /^( {0,3})(`{3,}|~{3,})[^`]*$/
 const HR = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/s
 const QUOTE = /^ {0,3}> ?(.*)$/
 const ITEM = /^( *)([-*+]|(\d{1,9})[.)])(?:[ \t]+(.*)|$)/
 const DELIM = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
+
+/** A heading's text without the marks that may close it. By hand: a pattern for it is slow on a long run of spaces. */
+function headingText(s: string): string {
+  const back = (from: number, ch: string) => { while (from > 0 && ch.includes(s[from - 1])) from--; return from }
+  const end = back(s.length, ' \t')
+  const marks = back(end, '#')
+  return marks < end && (marks === 0 || ' \t'.includes(s[marks - 1])) ? s.slice(0, back(marks, ' \t')) : s.slice(0, end)
+}
 
 const blank = (l: string) => l.trim() === ''
 /** How deep blocks and marks may nest, and how many characters the search for closing marks may read in one message:
@@ -61,7 +69,7 @@ function blocks(lines: string[], depth = 0): Block[] {
     }
     if (HR.test(l)) { out.push({ t: 'hr' }); i++; continue }
     const h = l.match(HEADING)
-    if (h) { out.push({ t: 'h', level: h[1].length, kids: inline(h[2] ?? '') }); i++; continue }
+    if (h) { out.push({ t: 'h', level: h[1].length, kids: inline(headingText(h[2] ?? '')) }); i++; continue }
     if (QUOTE.test(l)) {
       const body: string[] = []
       for (; i < lines.length && !blank(lines[i]); i++) {
@@ -136,11 +144,17 @@ function cells(row: string): string[] {
 
 /** A table from line `i`. A row with fewer cells is filled with empty ones, and one with more widens the table. */
 function table(lines: string[], i: number, out: Block[]): number {
+  const from = i
   const head = cells(lines[i])
   const align: Align[] = cells(lines[i + 1]).map((d) => (d.startsWith(':') && d.endsWith(':') ? 'center' : d.endsWith(':') ? 'right' : d.startsWith(':') ? 'left' : null))
   const rows: string[][] = []
   for (i += 2; i < lines.length && !blank(lines[i]) && lines[i].includes('|'); i++) rows.push(cells(lines[i]))
   const width = Math.max(head.length, ...rows.map((r) => r.length))
+  // One wide row widens every other: past this many cells the table is drawn as it was typed
+  if (width * (rows.length + 1) > 10_000) {
+    out.push({ t: 'pre', text: lines.slice(from, i).join('\n') })
+    return i
+  }
   const fill = (r: string[]) => [...r, ...Array<string>(width - r.length).fill('')].map(inline)
   out.push({ t: 'table', align: Array.from({ length: width }, (_, k) => align[k] ?? null), head: fill(head), rows: rows.map(fill) })
   return i
