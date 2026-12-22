@@ -13,6 +13,8 @@ export interface OrcaCliStub {
 
 export interface StubOptions {
   ps?: unknown
+  /** The answer to `plugin open`, of the panel and of the screen. */
+  open?: unknown
 }
 
 const defaultPs = { id: 'x', ok: true, result: { worktrees: [] } }
@@ -23,7 +25,7 @@ export function stubOrcaCli(opts: StubOptions = {}): OrcaCliStub {
   const ps = opts.ps ?? defaultPs
 
   writeFileSync(join(dir, 'ps.json'), JSON.stringify(ps))
-  writeFileSync(join(dir, 'po.json'), JSON.stringify(defaultPluginOpen))
+  writeFileSync(join(dir, 'po.json'), JSON.stringify(opts.open ?? defaultPluginOpen))
 
   const q = (p: string) => `'${p.replace(/'/g, `'\\''`)}'`
   const script = [
@@ -32,6 +34,7 @@ export function stubOrcaCli(opts: StubOptions = {}): OrcaCliStub {
     'case "$*" in',
     `  "worktree ps --limit 500 --json") /bin/cat ${q(join(dir, 'ps.json'))} ;;`,
     `  "plugin open "*" --panel initiatives --json") /bin/cat ${q(join(dir, 'po.json'))} ;;`,
+    `  "plugin open "*" --editor "*" --json") /bin/cat ${q(join(dir, 'po.json'))} ;;`,
     '  *) exit 2 ;;',
     'esac',
     '',

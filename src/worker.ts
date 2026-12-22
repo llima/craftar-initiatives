@@ -3,18 +3,20 @@
 import type { OrcaWorkerApi, Disposable } from 'orca/worker'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import {
   findOrcaCli,
   makeCliRunner,
   readWorktrees,
   openOwnPanel,
+  openOwnScreen,
   ownPluginKey,
   type CliRunner,
   type RawWorktree,
 } from './orca-cli'
-import { readRoot, readFolder, plainChain, mayHoldAnItem, ENTITY_ID_RE, type Cache, type Folder } from './folder'
+import { readRoot, readFolder, plainChain, mayHoldAnItem, isRealFile, ENTITY_ID_RE, type Cache, type Folder } from './folder'
 import { buildViews, moveRef, type View, type Ref } from './view'
-import { mainCheckout, findRoot, workItem, focusFrom, type Focus } from './locate'
+import { mainCheckout, findRoot, workItem, focusFrom, heldLocally, type Focus } from './locate'
 import { createBacklog, type Clock, realClock } from './backlog'
 import { replacePriority } from './priority'
 
@@ -101,6 +103,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   let readsStarted = 0
   let lastShown = 0
   let writeLock = false
+  let opening = false
 
   // Settings
   let refreshSeconds = 20
@@ -412,6 +415,47 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
       }
     )
+  )
+
+  // Handler: ini.screen.open, the panel's Open screen. It asks Orca to show the initiative's own
+  // initiative.md in this plugin's editor, and writes nothing.
+  disposables.push(
+    orca.panels.handle('ini.screen.open', async (input) => {
+      const { initiative } = (input ?? {}) as { initiative?: unknown }
+      const dir = typeof initiative === 'string' ? known.get(initiative) : undefined
+      if (dir === undefined) {
+        return { ok: false, message: 'This initiative is no longer shown. Read again.' }
+      }
+      if (!plainChain(dir)) {
+        return { ok: false, message: 'The initiative folder is gone.' }
+      }
+      const file = join(dir, 'initiative.md')
+      if (!isRealFile(file).ok) {
+        return { ok: false, message: 'initiative.md cannot be read right now.' }
+      }
+      if (opening) {
+        return { ok: false, message: 'The screen is already opening.' }
+      }
+      opening = true
+      try {
+        let rows: RawWorktree[]
+        try {
+          rows = await readWorktrees(run)
+        } catch {
+          return { ok: false, message: 'Could not read the workspaces from Orca.' }
+        }
+        if (!heldLocally(rows, file)) {
+          return { ok: false, message: 'No open workspace on this computer holds this initiative.' }
+        }
+        await openOwnScreen(run, ownKey, file)
+        return { ok: true }
+      } catch {
+        // Orca's words may name the path
+        return { ok: false, message: 'Orca did not open the screen.' }
+      } finally {
+        opening = false
+      }
+    })
   )
 
   // Command: craftar-initiatives.open

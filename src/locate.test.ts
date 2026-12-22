@@ -5,7 +5,7 @@ import { platform } from 'node:os'
 import { join, dirname } from 'node:path'
 import { mkdirSync, writeFileSync, symlinkSync } from 'node:fs'
 import { tempDir, removeTempDirs } from '../test-support/tmp'
-import { mainCheckout, findRoot, workItem, focusFrom, type Focus } from './locate'
+import { mainCheckout, findRoot, workItem, focusFrom, heldLocally, type Focus } from './locate'
 import type { RawWorktree } from './orca-cli'
 
 after(removeTempDirs)
@@ -327,4 +327,29 @@ test('a linked worktree of the root, outside it, finds the root and its work ite
   assert.equal(m, root)
   assert.equal(findRoot(wt, m, home), root)
   assert.equal(workItem(root, m, 'feat/x'), '. feat/x')
+})
+
+describe('heldLocally: an open workspace on this computer holds the file', () => {
+  const FILE = '/w/acme-web/docs/initiatives/2026-12-21-acme-billing/initiative.md'
+  const row = (path: string, more: Partial<RawWorktree> = {}): RawWorktree => ({ hostId: 'local', path, ...more })
+  const cases: [string, RawWorktree[], boolean][] = [
+    ['a folder above it', [row('/w/acme-web')], true],
+    ['a folder above it, with a slash at the end', [row('/w/acme-web/')], true],
+    ['one of several', [row('/x'), row('/w')], true],
+    ['a folder whose name only starts the same', [row('/w/acme')], false],
+    ['a longer name beside it', [row('/w/acme-web2')], false],
+    ['a project inside it', [row('/w/acme-web/projects/acme-api')], false],
+    ['another host', [row('/w/acme-web', { hostId: 'ssh:x' })], false],
+    ['no host', [row('/w/acme-web', { hostId: null })], false],
+    ['a relative path', [row('w/acme-web')], false],
+    ['a network path', [row('//w/acme-web')], false],
+    ['no path', [{ hostId: 'local' }], false],
+    // Orca opens no file in these two: with only them it would add a folder to the person's projects
+    ['an archived workspace', [row('/w/acme-web', { isArchived: true })], false],
+    ['a workspace being removed', [row('/w/acme-web', { removing: true })], false],
+    ['no workspace', [], false],
+  ]
+  for (const [what, rows, held] of cases) {
+    it(`${what}: ${held}`, () => assert.equal(heldLocally(rows, FILE), held))
+  }
 })

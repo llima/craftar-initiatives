@@ -2,6 +2,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
+import { INITIATIVE_FOLDER } from './folder'
 
 /**
  * The name Orca's CLI has on each platform: `orca-ide` on Linux (where `orca` is GNOME's screen
@@ -59,11 +60,25 @@ export function ownPluginKey(workerPath: string): string {
 
 export type CliRunner = (args: string[], timeoutMs: number) => Promise<unknown>
 
+const INITIATIVE_FILE_RE = new RegExp(`[\\\\/]docs[\\\\/]initiatives[\\\\/]${INITIATIVE_FOLDER}[\\\\/]initiative\\.md$`)
+
+/** An initiative's own initiative.md: absolute, on no network path, with no control character and no `.` or `..`. */
+function isInitiativeFile(file: string): boolean {
+  return (
+    isAbsolute(file) &&
+    !/^(\/\/|\\\\)/.test(file) &&
+    !/[\u0000-\u001f\u007f]/.test(file) &&
+    !file.split(/[\\/]/).some((part) => part === '.' || part === '..') &&
+    INITIATIVE_FILE_RE.test(file)
+  )
+}
+
 /**
  * Validates that args match the allow list. Throws if not allowed.
  * Allowed commands:
  *   worktree ps --limit <1-4 digits>
  *   plugin open <ownKey> --panel initiatives
+ *   plugin open <ownKey> --editor <absolute .../docs/initiatives/<initiative>/initiative.md>
  */
 export function assertAllowed(args: string[], ownKey: string): void {
   if (args.length === 0) {
@@ -81,6 +96,13 @@ export function assertAllowed(args: string[], ownKey: string): void {
   // plugin open <ownKey> --panel initiatives
   if (args[0] === 'plugin' && args[1] === 'open' && args[2] === ownKey && args[3] === '--panel' && args[4] === 'initiatives' && args.length === 5) {
     if (PLUGIN_KEY_RE.test(ownKey)) {
+      return
+    }
+  }
+
+  // plugin open <ownKey> --editor <an initiative's initiative.md>
+  if (args[0] === 'plugin' && args[1] === 'open' && args[2] === ownKey && args[3] === '--editor' && args.length === 5) {
+    if (PLUGIN_KEY_RE.test(ownKey) && isInitiativeFile(args[4])) {
       return
     }
   }
@@ -133,6 +155,8 @@ export type RawWorktree = {
   path?: string | null
   hostId?: string | null
   address?: { worktree?: string | null } | null
+  isArchived?: boolean | null
+  removing?: boolean | null
 }
 
 /** Read worktrees from `orca worktree ps`. */
@@ -144,4 +168,9 @@ export async function readWorktrees(run: CliRunner): Promise<RawWorktree[]> {
 /** Open the plugin's initiatives panel. */
 export async function openOwnPanel(run: CliRunner, ownKey: string): Promise<void> {
   await run(['plugin', 'open', ownKey, '--panel', 'initiatives'], 5_000)
+}
+
+/** Open an initiative's initiative.md in the plugin's own editor, the screen. */
+export async function openOwnScreen(run: CliRunner, ownKey: string, file: string): Promise<void> {
+  await run(['plugin', 'open', ownKey, '--editor', file], 15_000)
 }

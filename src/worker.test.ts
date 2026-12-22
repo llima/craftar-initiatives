@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync, readFileSync, chmodSync, renameSync, symlinkS
 import { join } from 'node:path'
 import { tempDir, removeTempDirs } from '../test-support/tmp'
 import { nonJsonPath } from '../test-support/orca-json'
+import { stubOrcaCli } from '../test-support/stub-orca-cli'
 import * as main from './worker'
 import type { CliRunner } from './orca-cli'
 import type { Clock } from './backlog'
@@ -1904,5 +1905,101 @@ test('ini.text refuses an initiative that cannot be read, and one that became a 
   renameSync(initDir, join(home, 'away'))
   symlinkSync(join(home, 'away'), initDir)
   assert.deepEqual(await ask('initiative'), { ok: false, message: 'The initiative folder is gone.' })
+  await w.deactivate()
+})
+
+const rootRow = (root: string) => ({ address: { worktree: 'wt-0' }, hostId: 'local', path: root, branch: 'refs/heads/main' })
+const apiRow = (root: string) => ({
+  address: { worktree: 'wt-1' }, hostId: 'local', path: join(root, 'projects/acme-api'), branch: 'refs/heads/feat/login-form',
+})
+
+test('ini.screen.open runs one plugin open, through the allow list, and writes nothing', { skip: process.platform === 'win32' }, async () => {
+  const { root, home, initDir } = setupFixture()
+  const stub = stubOrcaCli({ ps: { id: 'x', ok: true, result: { worktrees: [rootRow(root), apiRow(root)] } } })
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1', 'acme-api', { orcaCli: stub.bin }) })
+  assert.equal(((await w.request('ini.read', {})) as ReadAnswer).state, 'ok')
+  const before = snapshot(initDir)
+  assert.deepEqual(await w.request('ini.screen.open', { initiative: ACME }), { ok: true })
+  assert.deepEqual(stub.calls(), [
+    'worktree ps --limit 500 --json',
+    'worktree ps --limit 500 --json',
+    `plugin open local.craftar-initiatives --editor ${join(initDir, 'initiative.md')} --json`,
+  ])
+  assert.deepEqual(snapshot(initDir), before)
+  await w.deactivate()
+})
+
+/** A worker that read the fixture, whose CLI the test then changes; `opens` counts its `plugin open`. */
+async function screenSetup() {
+  const { root, home, initDir } = setupFixture()
+  const state = { ps: async (): Promise<unknown> => ({ worktrees: [rootRow(root), apiRow(root)] }), open: async (): Promise<unknown> => ({}), opens: 0 }
+  main.setHomeForTests(home)
+  main.setCliRunnerForTests(async (args) => {
+    if (args[0] === 'worktree') return state.ps()
+    state.opens++
+    return state.open()
+  })
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  const press = async (initiative: JsonValue = ACME) => (await w.request('ini.screen.open', { initiative })) as WriteAnswer
+  return { w, state, press, root, home, initDir }
+}
+
+test('ini.screen.open refuses with its reason, and never with a path', async () => {
+  const { w, state, press, root, home, initDir } = await screenSetup()
+  const refused = async (message: string, initiative?: JsonValue) => {
+    const opens = state.opens
+    assert.deepEqual(await press(initiative), { ok: false, message })
+    return state.opens - opens
+  }
+  assert.equal(await refused(GONE, OTHER), 0)
+  assert.equal(await refused(GONE, join(initDir, 'initiative.md')), 0)
+
+  const ps = state.ps
+  state.ps = async () => ({ worktrees: [apiRow(root)] })
+  assert.equal(await refused('No open workspace on this computer holds this initiative.'), 0)
+  state.ps = async () => { throw new Error(`no ${root}`) }
+  assert.equal(await refused('Could not read the workspaces from Orca.'), 0)
+  state.ps = ps
+
+  state.open = async () => { throw new Error(`no ${root}`) }
+  assert.equal(await refused('Orca did not open the screen.'), 1)
+  state.open = async () => ({})
+  assert.deepEqual(await press(), { ok: true }, 'a failed open leaves the next one free')
+
+  const file = join(initDir, 'initiative.md')
+  renameSync(file, join(home, 'away.md'))
+  assert.equal(await refused('initiative.md cannot be read right now.'), 0)
+  symlinkSync(join(home, 'away.md'), file)
+  assert.equal(await refused('initiative.md cannot be read right now.'), 0)
+
+  renameSync(initDir, join(home, 'away'))
+  symlinkSync(join(home, 'away'), initDir)
+  assert.equal(await refused('The initiative folder is gone.'), 0)
+  await w.deactivate()
+})
+
+test('ini.screen.open: one at a time', async () => {
+  const { w, state, press } = await screenSetup()
+  let end: (v: unknown) => void = () => {}
+  state.open = () => new Promise((r) => { end = r })
+  const first = press()
+  for (let i = 0; i < 1000 && state.opens === 0; i++) await new Promise((r) => setImmediate(r))
+  assert.deepEqual(await press(), { ok: false, message: 'The screen is already opening.' })
+  end({})
+  assert.deepEqual(await first, { ok: true })
+  assert.equal(state.opens, 1)
+  await w.deactivate()
+})
+
+test('ini.screen.open: an initiative that takes no write opens too', async () => {
+  const { w, press, initDir } = await screenSetup()
+  const file = join(initDir, 'initiative.md')
+  const text = readFileSync(file, 'utf8')
+  for (const changed of [text.replace('state: open', 'state: closing'), text.replace('schema: 1', 'schema: 9'), '---\nhalf']) {
+    writeFileSync(file, changed)
+    assert.deepEqual(await press(), { ok: true })
+  }
   await w.deactivate()
 })

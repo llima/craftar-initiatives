@@ -10,7 +10,7 @@ import { stubOrcaCli } from '../test-support/stub-orca-cli'
 
 after(removeTempDirs)
 
-// Test 1: assertAllowed accepts exactly the two allowed forms
+// Test 1: assertAllowed accepts exactly the three allowed forms
 describe('assertAllowed accepts allowed commands', () => {
   it('accepts worktree ps --limit 500', () => {
     assert.doesNotThrow(() => assertAllowed(['worktree', 'ps', '--limit', '500'], 'local.craftar-initiatives'))
@@ -30,6 +30,39 @@ describe('assertAllowed accepts allowed commands', () => {
     assert.doesNotThrow(() => assertAllowed(['worktree', 'ps', '--limit', '999'], 'local.craftar-initiatives'))
     assert.doesNotThrow(() => assertAllowed(['worktree', 'ps', '--limit', '9999'], 'local.craftar-initiatives'))
   })
+})
+
+const KEY = 'local.craftar-initiatives'
+const FILE = '/w/docs/initiatives/2026-12-21-acme-billing/initiative.md'
+const editor = (file: string, key = KEY): string[] => ['plugin', 'open', key, '--editor', file]
+
+describe('assertAllowed: the own screen over an initiative.md, and no other file', () => {
+  it('accepts an absolute initiative.md of an initiative folder', () => {
+    assert.doesNotThrow(() => assertAllowed(editor(FILE), KEY))
+    assert.doesNotThrow(() => assertAllowed(editor('/w/my work' + FILE), KEY))
+  })
+  const refused: [string, string[]][] = [
+    ['another plugin', editor(FILE, 'local.craftar-graph')],
+    ['a relative path', editor(FILE.slice(1))],
+    ['another file name', editor(FILE.replace('initiative.md', 'priority.md'))],
+    ['a file of a subfolder', editor(FILE.replace('initiative.md', 'demands/initiative.md'))],
+    ['a folder name that is no initiative', editor('/w/docs/initiatives/acme/initiative.md')],
+    ['a folder outside docs/initiatives', editor('/w/docs/2026-12-21-acme-billing/initiative.md')],
+    ['a parent segment', editor('/w/x/..' + FILE)],
+    ['a dot segment', editor('/w/.' + FILE)],
+    ['a line break', editor('/w\n' + FILE)],
+    ['a control character', editor('/w\u007f' + FILE)],
+    ['a network path', editor('/' + FILE)],
+    ['an extra argument', [...editor(FILE), '--environment']],
+    ['a panel with a file', ['plugin', 'open', KEY, '--panel', FILE]],
+    ['no file', ['plugin', 'open', KEY, '--editor']],
+    ['a key of the right form that is not a plugin of ours', ['plugin', 'open', 'x.other', '--editor', FILE]],
+  ]
+  for (const [what, args] of refused) {
+    it(`refuses ${what}`, () => {
+      assert.throws(() => assertAllowed(args, args[2] === 'x.other' ? 'x.other' : KEY), /^Error: not allowed: /)
+    })
+  }
 })
 
 // Test 2: assertAllowed throws for disallowed commands
