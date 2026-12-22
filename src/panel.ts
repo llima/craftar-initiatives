@@ -2,7 +2,7 @@
 // with the global `orca` (OrcaFrameApi) already defined. The panel starts at its top level.
 // It reaches no network and stores nothing. No em dash or en dash anywhere.
 
-import { PANEL_CSS, shellHtml, noneHtml, errorHtml, viewHtml, esc } from './panel-view'
+import { PANEL_CSS, shellHtml, noneHtml, errorHtml, viewHtml, newItems, doneIsOpen, esc, type Opened } from './panel-view'
 import type { PanelAnswer, PanelOkAnswer, PanelView } from './panel-view'
 
 declare const orca: {
@@ -27,8 +27,6 @@ let refreshTimer: ReturnType<typeof setTimeout> | null = null
 let answerSeq = 0
 /** The last HTML drawn to content, to skip assignment when identical. */
 let drawn = ''
-/** Which field had focus: { initiative, kind: 'textarea' | 'link' } */
-let focused: { initiative: string; kind: 'textarea' | 'link' } | null = null
 
 // Form state per initiative: keyed by initiative id
 const formState: Map<string, { text: string; link: string }> = new Map()
@@ -43,11 +41,22 @@ const priorityTextByInitiative: Map<string, string | null> = new Map()
 const saveMessages: Map<string, string> = new Map()
 const priorityMessages: Map<string, string> = new Map()
 
+// What is open: page state, in memory only
+const openForms: Set<string> = new Set()
+const doneOpen: Map<string, boolean> = new Map()
+
 // Draw shell once
 document.body.innerHTML = shellHtml(null)
 
 const content = document.getElementById('content')!
 const readAgainBtn = document.getElementById('readAgain') as HTMLButtonElement
+const tabs = document.getElementById('tabs')!
+const backlogNewEl = document.getElementById('backlogNew')!
+
+/** The opened state passed to viewHtml. */
+function getOpened(): Opened {
+  return { form: openForms, done: doneOpen }
+}
 
 /** Schedule the next refresh timer. */
 function scheduleRefresh(seconds: number): void {
@@ -112,8 +121,31 @@ function getFormState(initiativeId: string): { text: string; link: string } {
   return formState.get(initiativeId) ?? { text: '', link: '' }
 }
 
+/** Update the tabs nav and backlogNew element. Called even when draw is skipped. */
+function updateTabsAndBadge(): void {
+  if (!currentAnswer) {
+    tabs.hidden = true
+    return
+  }
+  // Show tabs only for ok answer
+  tabs.hidden = currentAnswer.state !== 'ok'
+
+  // Update backlogNew badge
+  const count = newItems(currentAnswer)
+  if (count > 0) {
+    backlogNewEl.textContent = String(count)
+    backlogNewEl.setAttribute('title', `${count} new`)
+    backlogNewEl.hidden = false
+  } else {
+    backlogNewEl.hidden = true
+  }
+}
+
 /** Draw the content based on current answer. */
 function draw(): void {
+  // Always update tabs and badge, even if content is skipped
+  updateTabsAndBadge()
+
   if (!currentAnswer) {
     if (drawn !== '') {
       content.innerHTML = ''
@@ -141,26 +173,43 @@ function draw(): void {
     html = errorHtml(currentAnswer)
   } else {
     // state: 'ok'
-    html = viewHtml(currentAnswer)
+    html = viewHtml(currentAnswer, getOpened())
   }
 
   // Skip innerHTML assignment when content is identical (preserves focus and caret)
   if (html === drawn) {
+    // Still set saved messages
+    if (currentAnswer.state === 'ok') {
+      for (const view of currentAnswer.views) {
+        const savedSaveMsg = saveMessages.get(view.id)
+        const msgEl = document.getElementById(`saveMsg-${view.id}`)
+        if (msgEl) msgEl.textContent = savedSaveMsg ?? ''
+        const savedPriorityMsg = priorityMessages.get(view.id)
+        const pmsgEl = document.getElementById(`priorityMsg-${view.id}`)
+        if (pmsgEl) pmsgEl.textContent = savedPriorityMsg ?? ''
+      }
+    }
     return
   }
 
-  // Remember focus before redraw
-  let toFocus: { initiative: string; kind: 'textarea' | 'link' } | null = null
+  // Remember focus before redraw: textarea, link input, or toggle button
+  let toFocusField: { initiative: string; kind: 'textarea' | 'link' } | null = null
+  let toFocusToggle: string | null = null
   try {
     const activeEl = document.activeElement as HTMLElement | null
     if (activeEl) {
       const section = activeEl.closest?.('[data-initiative]') as HTMLElement | null
       if (section?.dataset.initiative) {
         if (activeEl.tagName === 'TEXTAREA') {
-          toFocus = { initiative: section.dataset.initiative, kind: 'textarea' }
+          toFocusField = { initiative: section.dataset.initiative, kind: 'textarea' }
         } else if (activeEl.tagName === 'INPUT' && (activeEl as HTMLInputElement).type === 'url') {
-          toFocus = { initiative: section.dataset.initiative, kind: 'link' }
+          toFocusField = { initiative: section.dataset.initiative, kind: 'link' }
         }
+      }
+      // Check if it's a toggle button
+      const toggle = (activeEl as HTMLElement & { dataset?: { toggle?: string } })?.dataset?.toggle
+      if (toggle) {
+        toFocusToggle = toggle
       }
     }
   } catch {
@@ -174,20 +223,88 @@ function draw(): void {
   if (currentAnswer.state === 'ok') {
     for (const view of currentAnswer.views) {
       if (!view.ok) continue
-      setupForm(view, currentAnswer, toFocus)
+      setupForm(view, currentAnswer, toFocusField)
       setupPriority(view, currentAnswer)
+      setupToggles(view)
       // Restore saved messages from module state
       const savedSaveMsg = saveMessages.get(view.id)
-      if (savedSaveMsg) {
-        const msgEl = document.getElementById(`saveMsg-${view.id}`)
-        if (msgEl) msgEl.textContent = savedSaveMsg
-      }
+      const msgEl = document.getElementById(`saveMsg-${view.id}`)
+      if (msgEl) msgEl.textContent = savedSaveMsg ?? ''
       const savedPriorityMsg = priorityMessages.get(view.id)
-      if (savedPriorityMsg) {
-        const msgEl = document.getElementById(`priorityMsg-${view.id}`)
-        if (msgEl) msgEl.textContent = savedPriorityMsg
+      const pmsgEl = document.getElementById(`priorityMsg-${view.id}`)
+      if (pmsgEl) pmsgEl.textContent = savedPriorityMsg ?? ''
+    }
+  }
+
+  // Restore toggle button focus
+  if (toFocusToggle) {
+    const toggles = content.querySelectorAll('[data-toggle]') as NodeListOf<HTMLElement>
+    for (const btn of toggles) {
+      if ((btn as HTMLElement & { dataset: { toggle: string } }).dataset.toggle === toFocusToggle) {
+        btn.focus()
+        break
       }
     }
+  }
+}
+
+/** Set up toggle handlers for a view. */
+function setupToggles(view: PanelView): void {
+  const section = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
+  if (!section) return
+
+  // Toggle handlers for form and done
+  const toggles = content.querySelectorAll('[data-toggle]') as NodeListOf<HTMLElement>
+  for (const btn of toggles) {
+    const toggle = (btn as HTMLElement & { dataset: { toggle: string } }).dataset.toggle
+    if (!toggle) continue
+    const [kind, ...rest] = toggle.split(':')
+    const id = rest.join(':')
+    if (id !== view.id) continue
+
+    btn.addEventListener('click', () => {
+      if (kind === 'form') {
+        // Open the form
+        openForms.add(id)
+        // Clear Saved. message only
+        if (saveMessages.get(id) === 'Saved.') {
+          saveMessages.delete(id)
+        }
+        draw()
+        // Focus the textarea
+        const sec = content.querySelector(`[data-initiative="${id}"]`) as HTMLElement | null
+        if (sec) {
+          const textarea = sec.querySelector('textarea') as HTMLTextAreaElement | null
+          if (textarea) textarea.focus()
+        }
+      } else if (kind === 'done') {
+        // Toggle done state to the opposite of current
+        const currentOpen = doneIsOpen(view, getOpened())
+        doneOpen.set(id, !currentOpen)
+        draw()
+      }
+    })
+  }
+
+  // Close button handler
+  const closeButtons = content.querySelectorAll('[data-close]') as NodeListOf<HTMLElement>
+  for (const btn of closeButtons) {
+    const id = (btn as HTMLElement & { dataset: { close: string } }).dataset.close
+    if (id !== view.id) continue
+
+    btn.addEventListener('click', () => {
+      // Close the form but keep its text
+      openForms.delete(id)
+      draw()
+      // Focus the New item button
+      const toggles = content.querySelectorAll('[data-toggle]') as NodeListOf<HTMLElement>
+      for (const toggle of toggles) {
+        if ((toggle as HTMLElement & { dataset: { toggle: string } }).dataset.toggle === `form:${id}`) {
+          toggle.focus()
+          break
+        }
+      }
+    })
   }
 }
 
@@ -203,7 +320,6 @@ function setupForm(
   const textarea = section.querySelector('textarea') as HTMLTextAreaElement | null
   const linkInput = section.querySelector('input[type="url"]') as HTMLInputElement | null
   const saveBtn = section.querySelector('[data-save]') as HTMLButtonElement | null
-  const saveMsg = document.getElementById(`saveMsg-${view.id}`)
 
   if (!textarea || !linkInput || !saveBtn) return
 
@@ -211,6 +327,11 @@ function setupForm(
   const state = getFormState(view.id)
   textarea.value = state.text
   linkInput.value = state.link
+
+  // Disable Save if a save is pending
+  if (savePending.has(view.id)) {
+    saveBtn.disabled = true
+  }
 
   // Restore focus if this was the focused field
   if (toFocus && toFocus.initiative === view.id) {
@@ -241,13 +362,14 @@ function setupForm(
     const link = linkInput.value.trim()
 
     if (!text) {
+      const saveMsg = document.getElementById(`saveMsg-${view.id}`)
       if (saveMsg) saveMsg.textContent = 'Text is required.'
       return
     }
 
     savePending.add(view.id)
+    // Disable this Save button
     saveBtn.disabled = true
-    if (saveMsg) saveMsg.textContent = ''
 
     try {
       const input: { initiative: string; text: string; link?: string } = {
@@ -261,30 +383,60 @@ function setupForm(
         message?: string
       }
 
+      // Look up elements again by the initiative's id (they may have been redrawn)
+      const sec = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
+      const msgEl = document.getElementById(`saveMsg-${view.id}`)
+      const ta = sec?.querySelector('textarea') as HTMLTextAreaElement | null
+      const li = sec?.querySelector('input[type="url"]') as HTMLInputElement | null
+      const sv = sec?.querySelector('[data-save]') as HTMLButtonElement | null
+
       if (result.ok) {
         // Clear form and show success
-        textarea.value = ''
-        linkInput.value = ''
+        if (ta) ta.value = ''
+        if (li) li.value = ''
         formState.set(view.id, { text: '', link: '' })
-        if (saveMsg) saveMsg.textContent = 'Saved.'
         // Store message for persistence across reads
         saveMessages.set(view.id, 'Saved.')
+        // Close the form
+        openForms.delete(view.id)
+        // Check focus before draw: should focus New item button only if nothing else took it
+        const activeEl = document.activeElement as HTMLElement | null
+        const shouldFocusNewItem = !activeEl || activeEl === document.body ||
+          activeEl === ta || activeEl === li || activeEl === sv
+        // Draw at once
+        savePending.delete(view.id)
+        draw()
+        // Focus New item button only when nothing else took it
+        if (shouldFocusNewItem) {
+          const toggles = content.querySelectorAll('[data-toggle]') as NodeListOf<HTMLElement>
+          for (const toggle of toggles) {
+            if ((toggle as HTMLElement & { dataset: { toggle: string } }).dataset.toggle === `form:${view.id}`) {
+              toggle.focus()
+              break
+            }
+          }
+        }
         // Read again to get updated view
         void read()
+        return // Skip the finally block's delete since we already did it
       } else {
         const msg = result.message ?? 'Could not save.'
-        if (saveMsg) saveMsg.textContent = msg
+        if (msgEl) msgEl.textContent = msg
         // Store message for persistence across reads
         saveMessages.set(view.id, msg)
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Could not save.'
-      if (saveMsg) saveMsg.textContent = msg
+      const msgEl = document.getElementById(`saveMsg-${view.id}`)
+      if (msgEl) msgEl.textContent = msg
       // Store message for persistence across reads
       saveMessages.set(view.id, msg)
     } finally {
       savePending.delete(view.id)
-      saveBtn.disabled = view.writable !== true && view.writable !== 'paused'
+      // Re-enable Save if still drawn and files allow
+      const sec = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
+      const sv = sec?.querySelector('[data-save]') as HTMLButtonElement | null
+      if (sv) sv.disabled = view.writable !== true && view.writable !== 'paused'
     }
   })
 }
@@ -355,6 +507,23 @@ function setupPriority(view: PanelView, answer: PanelOkAnswer): void {
       }
     })
   }
+}
+
+// Set up tab click handlers
+const tabButtons = document.querySelectorAll('[data-tab]') as NodeListOf<HTMLButtonElement>
+for (const btn of tabButtons) {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab
+    if (!tab) return
+    // Set content.dataset.show
+    content.dataset.show = tab
+    // Update aria-pressed on all tab buttons
+    for (const b of tabButtons) {
+      b.setAttribute('aria-pressed', b.dataset.tab === tab ? 'true' : 'false')
+    }
+    // Reset scroll
+    content.scrollTop = 0
+  })
 }
 
 // Read again button

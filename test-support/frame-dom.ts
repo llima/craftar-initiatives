@@ -18,6 +18,8 @@ export class El {
   kids: El[] = []
   textContent = ''
   private html = ''
+  /** Tag attributes from parsing, for getAttribute. */
+  attrs: Record<string, string> = {}
   /** Setting the HTML makes fresh child elements, as a real DOM does: the caches are dropped. */
   get innerHTML(): string {
     return this.html
@@ -91,9 +93,17 @@ export class El {
   }
   setAttribute(name: string, value: string): void {
     if (name === 'id') this.id = value
+    this.attrs[name] = value
+    // Sync hidden attribute
+    if (name === 'hidden') this.hidden = true
+    // Sync data-* attributes
+    if (name.startsWith('data-')) {
+      this.dataset[name.slice(5)] = value
+    }
   }
   getAttribute(name: string): string | null {
-    if (name === 'id') return this.id || null
+    if (name === 'id') return this.id || this.attrs['id'] || null
+    if (name in this.attrs) return this.attrs[name]
     return null
   }
   contains(): boolean {
@@ -202,8 +212,14 @@ export class El {
     for (const tag of this.innerHTML.matchAll(new RegExp(`<(\\w+)[^>]*\\sdata-${dataMatch[1]}(?:="[^"]*")?[^>]*>`, 'g'))) {
       const el = new El()
       el.tagName = tag[1].toUpperCase()
-      for (const [, name, value] of tag[0].matchAll(/data-(\w+)="([^"]*)"/g)) el.dataset[name] = value
+      // Parse all attributes from the tag for getAttribute
+      for (const [, attr, val] of tag[0].matchAll(/(\w[\w-]*)="([^"]*)"/g)) {
+        el.attrs[attr] = val
+        if (attr.startsWith('data-')) el.dataset[attr.slice(5)] = val
+        if (attr === 'aria-pressed') el.attrs['aria-pressed'] = val
+      }
       el.disabled = /\sdisabled[\s>]/.test(tag[0])
+      if (/\shidden[\s>]/.test(tag[0])) el.hidden = true
       els.push(el)
     }
     this.allCache.set(key, els)
@@ -212,7 +228,11 @@ export class El {
   getBoundingClientRect() {
     return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }
   }
-  focus(): void {}
+  focus(): void {
+    // Set document.activeElement to this element
+    const doc = (globalThis as Record<string, unknown>).document as { activeElement: El | null } | undefined
+    if (doc) doc.activeElement = this
+  }
   blur(): void {}
 }
 
@@ -257,6 +277,19 @@ export async function withFrame(
     if (!found.has(id)) {
       const el = new El()
       el.id = id
+      // Parse attributes from the tag that holds this id
+      const pattern = new RegExp(`<(\\w+)[^>]*\\sid="${id}"[^>]*>`)
+      const match = pattern.exec(html)
+      if (match) {
+        el.tagName = match[1].toUpperCase()
+        // Parse all attributes from the tag
+        for (const [, attr, val] of match[0].matchAll(/(\w[\w-]*)="([^"]*)"/g)) {
+          el.attrs[attr] = val
+          if (attr.startsWith('data-')) el.dataset[attr.slice(5)] = val
+        }
+        if (/\shidden[\s>]/.test(match[0])) el.hidden = true
+        if (/\sdisabled[\s>]/.test(match[0])) el.disabled = true
+      }
       found.set(id, el)
     }
     return found.get(id)!
