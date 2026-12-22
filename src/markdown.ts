@@ -3,8 +3,9 @@
 // every text set as a text node. No markup of the message is ever read as markup: `<b>` stays the text `<b>`. A link is
 // its text and its address beside it, not a link; an image is its alt text. Broken Markdown falls back to its text.
 // Copied from Craftar Graph's src/canvas/markdown.ts (llima/craftar-graph 3dbba9a), our own file, not ported from
-// Swarm Graph. It differs from that commit where a text could hold the page up (headingText, isDelim, CELLS): Craftar
-// Graph needs the same fixes. A fix here is a fix there.
+// Swarm Graph, with the fixes of its 1.1.2 (8a36b50) for texts that could hold the page up. The two draw a few texts
+// differently, on purpose: a heading whose text is only `#`, one with a line separator in it, and other kinds of space
+// around a table separator's cells (HEADING, headingText, isDelim). A fix here is a fix there.
 
 type Inline =
   | { t: 'text'; text: string }
@@ -23,7 +24,7 @@ type Block =
   | { t: 'table'; align: Align[]; head: Inline[][]; rows: Inline[][][] }
   | { t: 'hr' }
 
-const FENCE = /^( {0,3})(`{3,}|~{3,})[^`]*$/
+const FENCE = /^( {0,3})(`{3,}|~{3,}(?!~))[^`]*$/
 const HR = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/s
 const QUOTE = /^ {0,3}> ?(.*)$/
@@ -161,7 +162,7 @@ function table(lines: string[], i: number, out: Block[]): number {
   const align: Align[] = cells(lines[i + 1]).map((d) => (d.startsWith(':') && d.endsWith(':') ? 'center' : d.endsWith(':') ? 'right' : d.startsWith(':') ? 'left' : null))
   const rows: string[][] = []
   for (i += 2; i < lines.length && !blank(lines[i]) && lines[i].includes('|'); i++) rows.push(cells(lines[i]))
-  const width = Math.max(head.length, ...rows.map((r) => r.length))
+  const width = rows.reduce((w, r) => Math.max(w, r.length), head.length)
   cellsLeft -= width * (rows.length + 1)
   if (cellsLeft < 0) {
     out.push({ t: 'pre', text: lines.slice(from, i).join('\n') })
@@ -189,12 +190,38 @@ function ticksAt(s: string, k: number, n: number): number {
   return -1
 }
 
+/** Where the run of backticks that closes one of `n` starts, from `k`, and its length: the first of `n`, else the first
+ * of the longest shorter length. One pass finds it, but the budget pays one pass for each length tried, `n` and down, as
+ * if each were read: what a long message draws as marks hangs on what is left of it. */
+function ticksUpTo(s: string, k: number, n: number): [number, number] | null {
+  let best: [number, number] | null = null
+  let read = 0, toBest = 0
+  while (k < s.length) {
+    const j = s.indexOf('`', k)
+    if (j < 0) break
+    read += j - k + 1
+    if (!spend(j - k + 1)) return null
+    let m = 1
+    while (s[j + m] === '`') m++
+    if (m === n) return [j, m]
+    if (m < n && m > (best?.[1] ?? 0)) { best = [j, m]; toBest = read }
+    k = j + m
+  }
+  return spend(best ? (n - best[1] - 1) * (read + 1) + 1 + toBest : (n - 1) * (read + 1)) ? best : null
+}
+
 /** Where the mark `run` that closes one opened before `from` stands, or -1: not after a space, and `_` not in a word. */
 function closing(s: string, from: number, ch: string, n: number): number {
   for (let k = from; k < s.length; k++) {
     if (!spend(1)) return -1
     if (s[k] === '\\') { k++; continue }
-    if (s[k] === '`') { let m = 1; while (s[k + m] === '`') m++; const e = ticksAt(s, k + m, m); if (e >= 0) k = e + m - 1; continue }
+    if (s[k] === '`') {
+      let m = 1
+      while (s[k + m] === '`') m++
+      const e = ticksUpTo(s, k + m, m)
+      k = (e ? e[0] + e[1] : k + m) - 1
+      continue
+    }
     if (s[k] !== ch) continue
     let r = 1
     while (s[k + r] === ch) r++

@@ -112,6 +112,56 @@ test('what separates a table\'s head', () => {
   for (const line of ['|', '||', '|-||-|', '- -|-', '::-|-', '-|x', 'a|-', '||-|-|', '-|']) assert.equal(table(line), line === '-|', line)
 })
 
+test('a run of backticks no other run closes is tried shorter, and a line of tildes with a backtick is no fence', () => {
+  assert.equal(md('*a ``` b* `` c*'), '<p><em>a ``` b* `` c</em></p>')
+  assert.equal(md('*a ``` b* ` c `` d*'), '<p><em>a ``` b* ` c `` d</em></p>')
+  assert.equal(md('*a `` b* ``` c*'), '<p><em>a `` b</em> ``` c*</p>')
+  assert.equal(md('~~~~ `x`\n\n~~~~ x\n~~~\n~~~~'), '<p>~~~~ <code>x</code></p><pre><code>~~~</code></pre>')
+})
+
+test('a long message spends its search for closing marks as before, so the same marks are drawn', () => {
+  const tags = (text: string, tag: string) => md(text).split(`<${tag}>`).length - 1
+  const spans = '*a `x` '.repeat(315) + '**done**'
+  assert.deepEqual([tags(spans, 'code'), tags(spans, 'strong')], [315, 1])
+  assert.equal(tags('*a '.repeat(293) + '``` ' + 'b ` c '.repeat(51) + '**done**', 'strong'), 0)
+  assert.equal(tags('```y``` ~~c ``` '.repeat(350) + '`````z````` '.repeat(150), 'code'), 675)
+})
+
+test('past 10,000 cells in one text a table is drawn as it was typed', () => {
+  const rows = (n: number) => `|${'c|'.repeat(10)}\n|${'-|'.repeat(10)}\n` + `|${'x|'.repeat(10)}\n`.repeat(n - 1)
+  assert.equal(md(rows(1000)).match(/<t[hd]>/g)!.length, 10_000)
+  assert.equal(md(rows(1001)), `<pre><code>${rows(1001).trimEnd()}</code></pre>`)
+  // One wide row widens every other: few characters, many cells.
+  const wide = `|a|\n|-|\n|${'x|'.repeat(300)}\n${'|y|\n'.repeat(300)}`
+  assert.equal(md(`${wide}\nafter`), `<pre><code>${wide.trimEnd()}</code></pre><p>after</p>`)
+  // The limit is the text's, not each table's, and the next text starts over.
+  const two = md(`${rows(600)}\n${rows(600)}`)
+  assert.equal(two.match(/<table>/g)!.length, 1)
+  assert.equal(two.match(/<pre>/g)!.length, 1)
+  assert.equal(md(`${rows(1001)}\n|a|\n|-|`), `<pre><code>${rows(1001).trimEnd()}</code></pre><pre><code>|a|\n|-|</code></pre>`)
+  assert.ok(md(rows(600)).startsWith('<div class="mdt"><table>'))
+})
+
+test('a table of very many rows is drawn as it was typed, and the rest of the text is not', () => {
+  const long = `|a|\n|-|\n${'|\n'.repeat(130_000)}`
+  assert.equal(md(`${long}\n**after**`), `<pre><code>${long.trimEnd()}</code></pre><p><strong>after</strong></p>`)
+})
+
+for (const [name, text] of [
+  ['tildes before a backtick', '~'.repeat(200_000) + '`a'],
+  ['backticks inside an open mark', '*a ' + '`'.repeat(200_000)],
+  ['backticks and letters inside an open mark', '*a ' + '`'.repeat(200_000) + 'b'.repeat(200_000)],
+  ['backticks after many open marks', '*a '.repeat(100) + '`'.repeat(200_000)],
+]) {
+  test(`a long run draws in time and keeps its words: ${name}`, () => {
+    const start = performance.now()
+    const got = md(text)
+    const took = Math.round(performance.now() - start)
+    assert.ok(took < 2000, `${took} ms`)
+    for (const w of new Set(words(text))) assert.ok(got.includes(w), w)
+  })
+}
+
 test('a message built to be slow or deep draws in time, keeps its words, and never throws', () => {
   for (const [name, text] of [['heading spaces', '# a' + ' '.repeat(60_000) + 'b'], ['heading line separators', '# ' + ' '.repeat(60_000) + 'b\u2028'], ['delimiter spaces', 'a|b\n' + ' '.repeat(60_000) + 'x'], ['delimiter dash and spaces', 'a|b\n-' + ' '.repeat(60_000) + 'x'], ['many tables', ('|a|\n|-|\n|' + 'x|'.repeat(95) + '\n' + '|y|\n'.repeat(95) + '\n').repeat(300)], ['a wide row', '|a|\n|-|\n|' + 'x|'.repeat(3000) + '\n' + '|y|\n'.repeat(1500)], ['stars', 'a *'.repeat(70_000)], ['brackets', '[a '.repeat(70_000)], ['ticks', '` a '.repeat(50_000)], ['strikes', '~~a '.repeat(50_000)], ['quotes', '> '.repeat(5000) + 'deep'], ['lists', '- '.repeat(5000) + 'deep'], ['marks', '*a '.repeat(3000) + 'b' + '*'.repeat(3000)], ['labels', '['.repeat(3000) + 'deep' + '](u)'.repeat(3000)]]) {
     const start = performance.now()
