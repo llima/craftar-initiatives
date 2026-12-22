@@ -215,6 +215,35 @@ test('the tabs, and what is open', async (t) => {
         assert.equal(save()!.disabled, false)
       })
 
+      await t.test('Save stays off when the files stop allowing a write while it runs', async () => {
+        let accept: (v: unknown) => void = () => {}
+        reply = () => new Promise((r) => { accept = r })
+        type('Sent.')
+        await press(save())
+        await read(ok(view('Seven', { writable: false })))
+        type('Sent. And more.')
+        accept({ ok: true })
+        await settle()
+        assert.equal(box().value, 'Sent. And more.')
+        assert.equal(save()!.disabled, true)
+        await read(ok(view('Eight')))
+        assert.equal(save()!.disabled, false)
+      })
+
+      await t.test('a save that succeeds on another worktree leaves no text to save twice', async () => {
+        let accept: (v: unknown) => void = () => {}
+        reply = () => new Promise((r) => { accept = r })
+        type('Sent.')
+        await press(save())
+        await read({ state: 'none', worktree: 'acme-api', refreshSeconds: 20, message: 'No initiative for this worktree' })
+        accept({ ok: true })
+        await settle()
+        await read(ok(view('Nine')))
+        assert.equal(isOpen(), false)
+        assert.equal(box().value, '')
+        assert.equal(message(), 'Saved.')
+      })
+
       await t.test('with no initiative the tabs go', async () => {
         await read({ state: 'none', worktree: 'acme-web', refreshSeconds: 20, message: 'No initiative for this worktree' })
         assert.equal(byId('tabs').hidden, true)

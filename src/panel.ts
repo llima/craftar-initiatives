@@ -311,6 +311,18 @@ function setupToggles(views: PanelView[]): void {
   }
 }
 
+/** Enable or disable the drawn Save button for an initiative based on the current answer's writable. */
+function enableSave(id: string): void {
+  const sec = content.querySelector(`[data-initiative="${id}"]`) as HTMLElement | null
+  const sv = sec?.querySelector('[data-save]') as HTMLButtonElement | null
+  if (sv && currentAnswer?.state === 'ok') {
+    const currentView = currentAnswer.views.find((v) => v.id === id)
+    if (currentView) {
+      sv.disabled = currentView.writable !== true && currentView.writable !== 'paused'
+    }
+  }
+}
+
 /** Set up form handlers for a view. */
 function setupForm(
   view: PanelView,
@@ -378,10 +390,6 @@ function setupForm(
     // Disable this Save button
     saveBtn.disabled = true
 
-    // Remember what was sent
-    const sentText = text
-    const sentLink = link
-
     try {
       const input: { initiative: string; text: string; link?: string } = {
         initiative: view.id,
@@ -394,40 +402,36 @@ function setupForm(
         message?: string
       }
 
-      // Look up elements again by the initiative's id (they may have been redrawn)
-      const sec = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
       const msgElNow = document.getElementById(`saveMsg-${view.id}`)
-      const ta = sec?.querySelector('textarea') as HTMLTextAreaElement | null
-      const li = sec?.querySelector('input[type="url"]') as HTMLInputElement | null
-      const sv = sec?.querySelector('[data-save]') as HTMLButtonElement | null
 
       if (result.ok) {
         // Store message for persistence across reads
         saveMessages.set(view.id, 'Saved.')
-        // Check if the form still holds what was sent
-        const nowText = ta?.value.trim() ?? ''
-        const nowLink = li?.value.trim() ?? ''
-        const unchanged = nowText === sentText && nowLink === sentLink
+        // Check if the form still holds what was sent (compare stored state, not drawn elements)
+        const nowState = getFormState(view.id)
+        const unchanged = nowState.text.trim() === text && nowState.link.trim() === link
         if (unchanged) {
           // Clear form
-          if (ta) ta.value = ''
-          if (li) li.value = ''
           formState.set(view.id, { text: '', link: '' })
           // Close the form
           openForms.delete(view.id)
+          // Look up elements for focus check (they may have been redrawn)
+          const sec = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
+          const ta = sec?.querySelector('textarea') as HTMLTextAreaElement | null
+          const li = sec?.querySelector('input[type="url"]') as HTMLInputElement | null
+          const sv = sec?.querySelector('[data-save]') as HTMLButtonElement | null
           // Check focus before draw: should focus New item button only if nothing else took it
           const activeEl = document.activeElement as HTMLElement | null
           const shouldFocusNewItem = !activeEl || activeEl === document.body ||
             activeEl === ta || activeEl === li || activeEl === sv
-          // Draw, then focus
+          // Delete pending before draw so draw() sets the correct disabled state
           savePending.delete(view.id)
           draw()
           if (shouldFocusNewItem) {
             focusToggle(`form:${view.id}`)
           }
         } else {
-          // Keep the form open with what was typed, enable Save again
-          if (sv) sv.disabled = false
+          // Keep the form open with what was typed
           savePending.delete(view.id)
           draw()
         }
@@ -446,19 +450,9 @@ function setupForm(
       // Store message for persistence across reads
       saveMessages.set(view.id, msg)
     } finally {
-      // The pending state may have been cleared in the success branch already
-      if (savePending.has(view.id)) {
-        savePending.delete(view.id)
-        // Re-enable Save if still drawn and files allow (looked up in currentAnswer by id)
-        const sec = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
-        const sv = sec?.querySelector('[data-save]') as HTMLButtonElement | null
-        if (sv && currentAnswer?.state === 'ok') {
-          const currentView = currentAnswer.views.find((v) => v.id === view.id)
-          if (currentView) {
-            sv.disabled = currentView.writable !== true && currentView.writable !== 'paused'
-          }
-        }
-      }
+      // Always delete pending mark and set Save disabled state from current writable
+      savePending.delete(view.id)
+      enableSave(view.id)
     }
   })
 }
