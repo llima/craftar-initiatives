@@ -1,6 +1,8 @@
 // Tests for panel-view.ts: pure functions for drawing the initiative panel.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   esc,
   shellHtml,
@@ -352,19 +354,14 @@ describe('shell and header', () => {
     assert.ok(logoRule.includes('flex: none'), 'logo rule has flex: none')
   })
 
-  test('LOGO_ICON holds the same shapes as assets/icon.svg', async () => {
-    const { readFileSync } = await import('node:fs')
-    const { join } = await import('node:path')
-    const ROOT = join(import.meta.dirname, '..')
-    const svgFile = readFileSync(join(ROOT, 'assets/icon.svg'), 'utf8')
+  test('LOGO_ICON holds the same shapes as assets/icon.svg', () => {
+    const svgFile = readFileSync(join(import.meta.dirname, '..', 'assets/icon.svg'), 'utf8')
 
-    // Collect in document order: every <rect .../>, every <g transform="..."> opening, every <path d="..." fill="..."/>
-    const shapeRe = /<rect\b[^>]*\/>|<g\s+transform="[^"]*">|<path\s+d="[^"]*"\s+fill="[^"]*"\/>/g
+    // Every tag in document order, the XML comment dropped, the opening <svg> tag dropped (its attributes differ by design)
+    const tags = (text: string): string[] =>
+      (text.replace(/<!--[\s\S]*?-->/g, '').match(/<\/?[a-z][^>]*>/g) ?? []).filter((t) => !t.startsWith('<svg'))
 
-    const fromFile = svgFile.match(shapeRe) ?? []
-    const fromLogo = LOGO_ICON.match(shapeRe) ?? []
-
-    assert.deepEqual(fromLogo, fromFile, 'the header and store icon cannot drift apart')
+    assert.deepEqual(tags(LOGO_ICON), tags(svgFile), 'the header and store icon cannot drift apart')
   })
 })
 
