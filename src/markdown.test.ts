@@ -127,6 +127,21 @@ test('a long message spends its search for closing marks as before, so the same 
   assert.equal(tags('```y``` ~~c ``` '.repeat(350) + '`````z````` '.repeat(150), 'code'), 675)
 })
 
+test('past 10,000 cells in one text a table is drawn as it was typed', () => {
+  const rows = (n: number) => `|${'c|'.repeat(10)}\n|${'-|'.repeat(10)}\n` + `|${'x|'.repeat(10)}\n`.repeat(n - 1)
+  assert.equal(md(rows(1000)).match(/<t[hd]>/g)!.length, 10_000)
+  assert.equal(md(rows(1001)), `<pre><code>${rows(1001).trimEnd()}</code></pre>`)
+  // One wide row widens every other: few characters, many cells.
+  const wide = `|a|\n|-|\n|${'x|'.repeat(300)}\n${'|y|\n'.repeat(300)}`
+  assert.equal(md(`${wide}\nafter`), `<pre><code>${wide.trimEnd()}</code></pre><p>after</p>`)
+  // The limit is the text's, not each table's, and the next text starts over.
+  const two = md(`${rows(600)}\n${rows(600)}`)
+  assert.equal(two.match(/<table>/g)!.length, 1)
+  assert.equal(two.match(/<pre>/g)!.length, 1)
+  assert.equal(md(`${rows(1001)}\n|a|\n|-|`), `<pre><code>${rows(1001).trimEnd()}</code></pre><pre><code>|a|\n|-|</code></pre>`)
+  assert.ok(md(rows(600)).startsWith('<div class="mdt"><table>'))
+})
+
 test('a table of very many rows is drawn as it was typed, and the rest of the text is not', () => {
   const long = `|a|\n|-|\n${'|\n'.repeat(130_000)}`
   assert.equal(md(`${long}\n**after**`), `<pre><code>${long.trimEnd()}</code></pre><p><strong>after</strong></p>`)
