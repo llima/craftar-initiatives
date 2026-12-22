@@ -228,10 +228,12 @@ export class El {
   getBoundingClientRect() {
     return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }
   }
-  focus(): void {
+  focusOptions?: { preventScroll?: boolean }
+  focus(options?: { preventScroll?: boolean }): void {
     // Set document.activeElement to this element
     const doc = (globalThis as Record<string, unknown>).document as { activeElement: El | null } | undefined
     if (doc) doc.activeElement = this
+    this.focusOptions = options
   }
   blur(): void {}
 }

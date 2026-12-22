@@ -157,6 +157,7 @@ test('the tabs, and what is open', async (t) => {
         assert.ok(content.innerHTML.includes('Four') && content.innerHTML.includes('Front ended'))
         assert.equal(doc.activeElement?.dataset.toggle, key)
         assert.notEqual(doc.activeElement, before, 'the focus is on the button drawn anew')
+        assert.equal(doc.activeElement?.focusOptions?.preventScroll, true, 'a redraw gives the focus back without moving the page')
         await press(toggle(key))
         assert.ok(!content.innerHTML.includes('Front ended'))
       })

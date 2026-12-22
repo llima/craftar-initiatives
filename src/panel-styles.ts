@@ -145,6 +145,7 @@ button:disabled {
   gap: 10px;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
+  position: relative;
 }
 .content > * {
   flex: none;

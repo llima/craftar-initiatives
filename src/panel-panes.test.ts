@@ -204,3 +204,7 @@ test('the head says no demands when all were dropped', () => {
   assert.ok(all.includes('1 front \u00b7 no demands'), all)
   assert.ok(!all.includes('0 of 0'))
 })
+
+test('what is hidden from sight only stays inside the scrolled area', () => {
+  assert.match(PANEL_CSS, /\n\.content \{[^}]*position: relative;/)
+})

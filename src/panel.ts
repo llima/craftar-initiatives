@@ -142,11 +142,15 @@ function updateTabsAndBadge(): void {
 }
 
 /** Focus a toggle button by its data-toggle value. */
-function focusToggle(key: string): void {
+function focusToggle(key: string, preventScroll = false): void {
   const toggles = content.querySelectorAll('[data-toggle]') as NodeListOf<HTMLElement>
   for (const btn of toggles) {
     if (btn.dataset.toggle === key) {
-      btn.focus()
+      if (preventScroll) {
+        btn.focus({ preventScroll: true })
+      } else {
+        btn.focus()
+      }
       break
     }
   }
@@ -245,7 +249,7 @@ function draw(): void {
 
   // Restore toggle button focus
   if (toFocusToggle) {
-    focusToggle(toFocusToggle)
+    focusToggle(toFocusToggle, true)
   }
 }
 
@@ -335,9 +339,9 @@ function setupForm(
   // Restore focus if this was the focused field
   if (toFocus && toFocus.initiative === view.id) {
     if (toFocus.kind === 'textarea') {
-      textarea.focus()
+      textarea.focus({ preventScroll: true })
     } else if (toFocus.kind === 'link') {
-      linkInput.focus()
+      linkInput.focus({ preventScroll: true })
     }
   }
 
