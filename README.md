@@ -108,7 +108,7 @@ What is open and what is typed stay in the page's memory only: a reload clears t
 
 ## The screen
 
-The whole initiative in one editor tab: the fronts as a board, the priority and the backlog beside it (below it in a narrow tab), with the same New item and move buttons as the panel. A press on a title opens that item's text in a drawer; Escape closes it. A link in a text is shown, not followed. With more than one initiative, a list at the top chooses which. When the screen cannot tell which initiative of the workspace in focus the file is, it says so and shows none until you choose.
+The whole initiative in one editor tab: the fronts as a board, the priority and the backlog beside it (below it in a narrow tab), with the same New item and move buttons as the panel. A press on a title opens that item's text in a drawer; Escape closes it. The text is drawn as Markdown; a link in it is shown, not followed, and past 10,000 table cells in one text, that table and any after it are shown as they were typed. With more than one initiative, a list at the top chooses which. When the screen cannot tell which initiative of the workspace in focus the file is, it says so and shows none until you choose.
 
 - **Open it** with Open screen in the panel. Orca opens a plugin's editor only over a file, so the tab is the initiative's own `initiative.md`; the screen never edits it.
 - Orca opens `initiative.md` as Markdown until you open its screen. That window then keeps the screen for that file, and switching the tab to Source brings the text back. After Orca restarts the file opens as Markdown again: press Open screen.
