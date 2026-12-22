@@ -32,9 +32,13 @@ export const SCREEN_CSS = `${PANEL_CSS}
   font-size: 13px;
   text-overflow: ellipsis;
 }
-.pick select:focus-visible, .drawer:focus-visible {
+.pick select:focus-visible {
   outline: 2px solid var(--ini-ring);
   outline-offset: -2px;
+}
+/* The drawer takes the focus only to be read from its start: it is no control, and no Tab stops at it. */
+.drawer:focus {
+  outline: none;
 }
 .it {
   justify-content: flex-start;
