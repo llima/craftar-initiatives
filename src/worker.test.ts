@@ -1980,6 +1980,18 @@ test('ini.screen.open refuses with its reason, and never with a path', async () 
   await w.deactivate()
 })
 
+test('ini.screen.open refuses when Orca would open the file in a workspace that shows other initiatives', async () => {
+  const { w, state, press, root, home } = await screenSetup()
+  const outer = { ...rootRow(home), path: join(root, '..') }
+  const WRONG = 'Orca would open this file in a workspace that does not show this initiative. Open its own repository in Orca first.'
+  state.ps = async () => ({ worktrees: [apiRow(root), outer] })
+  assert.deepEqual(await press(), { ok: false, message: WRONG })
+  assert.equal(state.opens, 0)
+  state.ps = async () => ({ worktrees: [outer, rootRow(root)] })
+  assert.deepEqual(await press(), { ok: true })
+  await w.deactivate()
+})
+
 test('ini.screen.open: one at a time', async () => {
   const { w, state, press } = await screenSetup()
   let end: (v: unknown) => void = () => {}

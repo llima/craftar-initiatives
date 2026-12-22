@@ -258,14 +258,16 @@ export function focusFrom(rows: RawWorktree[], workspaceId: unknown, contextBran
 }
 
 /**
- * Whether an open workspace of this computer holds the file, by the rows Orca itself would open it
- * in. With none, Orca adds the file's folder to the person's projects, which this plugin never asks
- * for, so this must never say yes where Orca would say no: an archived workspace, or one being
- * removed, does not count.
+ * The open workspace on this computer that Orca would open the file in, or null: the deepest folder
+ * that holds it, as Orca chooses. With none, Orca would add a folder to the person's projects; it opens
+ * no file in an archived workspace, nor in one being removed.
  */
-export function heldLocally(rows: RawWorktree[], file: string): boolean {
-  return rows.some((row) => {
+export function holder(rows: RawWorktree[], file: string): string | null {
+  let deepest: string | null = null
+  for (const row of rows) {
     const path = localPath(row)
-    return path !== null && row.isArchived !== true && row.removing !== true && isAncestorOf(path, file)
-  })
+    if (path === null || row.isArchived === true || row.removing === true || !isAncestorOf(path, file)) continue
+    if (deepest === null || path.length > deepest.length) deepest = path
+  }
+  return deepest
 }

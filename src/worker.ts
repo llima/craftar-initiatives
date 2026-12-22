@@ -3,7 +3,7 @@
 import type { OrcaWorkerApi, Disposable } from 'orca/worker'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   findOrcaCli,
   makeCliRunner,
@@ -16,7 +16,7 @@ import {
 } from './orca-cli'
 import { readRoot, readFolder, plainChain, mayHoldAnItem, isRealFile, ENTITY_ID_RE, type Cache, type Folder } from './folder'
 import { buildViews, moveRef, type View, type Ref } from './view'
-import { mainCheckout, findRoot, workItem, focusFrom, heldLocally, type Focus } from './locate'
+import { mainCheckout, findRoot, workItem, focusFrom, holder, type Focus } from './locate'
 import { createBacklog, type Clock, realClock } from './backlog'
 import { replacePriority } from './priority'
 
@@ -444,8 +444,14 @@ export default function activate(orca: OrcaWorkerApi): void {
         } catch {
           return { ok: false, message: 'Could not read the workspaces from Orca.' }
         }
-        if (!heldLocally(rows, file)) {
+        const at = holder(rows, file)
+        if (at === null) {
           return { ok: false, message: 'No open workspace on this computer holds this initiative.' }
+        }
+        // Orca brings that workspace into focus, and the screen shows the initiatives of the one in focus
+        const root = findRoot(at, mainCheckout(at), getHome())
+        if (root === null || join(root, 'docs', 'initiatives', basename(dir)) !== dir) {
+          return { ok: false, message: 'Orca would open this file in a workspace that does not show this initiative. Open its own repository in Orca first.' }
         }
         await openOwnScreen(run, ownKey, file)
         return { ok: true }
