@@ -106,6 +106,7 @@ test('the tabs, and what is open', async (t) => {
         reply = () => new Promise((r) => { refuse = r })
         asked.length = 0
         await press(save())
+        assert.equal(message(), '', 'the earlier refusal goes when Save is pressed again')
         await press(content.querySelectorAll('[data-close]')[0])
         byId(`saveMsg-${ID}`).textContent = ''
         await press(toggle(`form:${ID}`))
