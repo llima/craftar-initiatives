@@ -259,14 +259,15 @@ export function focusFrom(rows: RawWorktree[], workspaceId: unknown, contextBran
 
 /**
  * The open workspace on this computer that Orca would open the file in, or null: the deepest folder
- * that holds it, as Orca chooses. With none, Orca would add a folder to the person's projects; it opens
- * no file in an archived workspace, nor in one being removed.
+ * that holds it, as Orca chooses. With none, Orca would add a folder to the person's projects; it passes
+ * over an archived workspace, and opens nothing while one being removed holds the file.
  */
 export function holder(rows: RawWorktree[], file: string): string | null {
   let deepest: string | null = null
   for (const row of rows) {
     const path = localPath(row)
-    if (path === null || row.isArchived === true || row.removing === true || !isAncestorOf(path, file)) continue
+    if (path === null || (row.isArchived === true && row.removing !== true) || !isAncestorOf(path, file)) continue
+    if (row.removing === true) return null
     if (deepest === null || path.length > deepest.length) deepest = path
   }
   return deepest

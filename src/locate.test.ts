@@ -349,6 +349,8 @@ describe('holder: the open workspace on this computer that Orca would open the f
     // Orca opens no file in these two: with only them it would add a folder to the person's projects
     ['an archived workspace', [row('/w/acme-web', { isArchived: true })], null],
     ['a workspace being removed', [row('/w/acme-web', { removing: true })], null],
+    ['one being removed holds it too, so Orca opens nothing', [row('/w'), row('/w/acme-web', { removing: true })], null],
+    ['one being removed elsewhere', [row('/w/acme-web'), row('/x', { removing: true })], '/w/acme-web'],
     ['no workspace', [], null],
   ]
   for (const [what, rows, held] of cases) {
