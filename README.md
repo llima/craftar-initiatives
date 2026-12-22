@@ -2,7 +2,7 @@
 
 See the initiative of the worktree you are on, in a side panel and on a wide screen: its fronts, demands, plans, priority and backlog.
 
-**Warning**: approving this plugin gives its worker the full rights of a Node process run as you (the `trusted-worker` profile). It writes exactly two kinds of file, only on your press: a new backlog item (`backlog/<id>.md`, never overwriting anything) and the initiative's `priority.md` (replaced only when it did not change since the page showed it). It may create a missing `backlog/` folder (one folder, never recursive). It asks for no write capability, so Orca's approval screen does not show these writes. It runs one read only Orca CLI command (`worktree ps`) to find the folder of the workspace in focus, and two that only change what Orca shows (`plugin open` of its own panel, and of its screen over the initiative's `initiative.md`, which it never edits).
+**Warning**: approving this plugin gives its worker the full rights of a Node process run as you (the `trusted-worker` profile). It writes exactly two kinds of file, only on your press: a new backlog item (`backlog/<id>.md`, never overwriting anything) and the initiative's `priority.md` (replaced only when it did not change since the page showed it). It may create a missing `backlog/` folder (one folder, never recursive). It asks for no write capability, so Orca's approval screen does not show these writes. It runs one read only Orca CLI command (`worktree ps`) to find the folder of the workspace in focus and, for Open screen, the open workspace that holds the file, and two that only change what Orca shows (`plugin open` of its own panel, and of its screen over the initiative's `initiative.md`, which it never edits).
 
 ## Install
 
@@ -79,7 +79,7 @@ state: draft
 
 | File | States | Other keys it may have |
 |---|---|---|
-| `initiative.md` | `open`, `paused`, `closing` | `run` |
+| `initiative.md` | `open`, `paused`, `closing` | `run`, `updated` |
 | `fronts/<id>.md` | `queued`, `running`, `waiting`, `done`, `parked` | `agent`, `work` |
 | `demands/<id>.md` | `queued`, `running`, `done`, `dropped` | `from`, `link`, `created` |
 | `plans/<id>.md` | `draft`, `running`, `done`, `dropped` | none |
@@ -90,7 +90,7 @@ state: draft
 - Write a value in double quotes when it holds `: ` or ` #`, or starts with a sign such as `[`, `{` or `"`.
 - `backlog/` and `priority.md` are optional, and you need not write them: New item and the move buttons do.
 
-A file that breaks these rules is listed as `Cannot read`, or shown as it last was while someone is writing it.
+A file that cannot be parsed, or lacks a key it needs, is listed as `Cannot read`, or shown as it last was while someone is writing it.
 
 ## The panel
 
@@ -108,12 +108,12 @@ What is open and what is typed stay in the page's memory only: a reload clears t
 
 ## The screen
 
-The whole initiative in one editor tab: the fronts as a board, the priority and the backlog beside it, with the same New item and move buttons as the panel. A press on a title opens that item's text in a drawer; Escape closes it. A link in a text is shown, not followed. With more than one initiative, a list at the top chooses which.
+The whole initiative in one editor tab: the fronts as a board, the priority and the backlog beside it (below it in a narrow tab), with the same New item and move buttons as the panel. A press on a title opens that item's text in a drawer; Escape closes it. A link in a text is shown, not followed. With more than one initiative, a list at the top chooses which. When the file's own is not among those of the workspace in focus, the screen says so and shows none until you choose.
 
 - **Open it** with Open screen in the panel. Orca opens a plugin's editor only over a file, so the tab is the initiative's own `initiative.md`; the screen never edits it.
 - Orca opens `initiative.md` as Markdown until you open its screen. That window then keeps the screen for that file, and switching the tab to Source brings the text back. After Orca restarts the file opens as Markdown again: press Open screen.
-- Orca opens the tab in the workspace that holds the file, and brings that workspace into focus. Opened from a linked worktree or from a project inside the folder, that is another workspace, and `This worktree` follows the focus.
-- When no open workspace on this computer holds the file, the press is refused, because Orca would add the folder to your projects.
+- Orca opens the tab in the workspace that holds the file, and brings that workspace into focus. Opened from a linked worktree or from a project inside the folder, that is another workspace, and the screen, like the panel, shows the initiatives of the workspace in focus.
+- When no open workspace on this computer holds the file, the press is refused, because Orca would add the folder to your projects. It is refused too when the workspace that holds it shows other initiatives, as an outer folder with its own `docs/initiatives/` does.
 
 ## What it reads
 
@@ -132,7 +132,7 @@ The order waits, and a move is refused, while `priority.md` is being written or 
 ## Settings
 
 - **Path to the orca CLI**: empty to find it automatically.
-- **Refresh interval (seconds)**: how often the panel reads the initiative files again while it is visible (10 to 600, default 20). The screen follows the same interval.
+- **Refresh interval (seconds)**: how often the panel and the screen read the initiative files again while they are visible (10 to 600, default 20).
 
 ## Development
 

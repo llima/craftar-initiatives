@@ -87,7 +87,7 @@ test('contributes.settings deep equal the two settings', () => {
     {
       key: 'refreshSeconds',
       title: 'Refresh interval (seconds)',
-      description: 'How often the panel reads the initiative files again while it is visible.',
+      description: 'How often the panel and the screen read the initiative files again while they are visible.',
       type: 'integer',
       default: 20,
       minimum: 10,
