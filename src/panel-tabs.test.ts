@@ -162,6 +162,59 @@ test('the tabs, and what is open', async (t) => {
         assert.ok(!content.innerHTML.includes('Front ended'))
       })
 
+      await t.test('Text is required. stays after a read that changes nothing', async () => {
+        await press(toggle(`form:${ID}`))
+        type('  ')
+        await press(save())
+        assert.equal(message(), 'Text is required.')
+        await read(answer)
+        assert.equal(message(), 'Text is required.')
+      })
+
+      await t.test('a save that succeeds after a redraw clears the form drawn now', async () => {
+        let accept: (v: unknown) => void = () => {}
+        reply = () => new Promise((r) => { accept = r })
+        type('Sent.')
+        await press(save())
+        await read(ok(view('Five')))
+        doc.activeElement = box()
+        accept({ ok: true })
+        await settle()
+        assert.equal(isOpen(), false)
+        assert.equal(box().value, '')
+        assert.equal(message(), 'Saved.')
+        assert.equal(doc.activeElement?.dataset.toggle, `form:${ID}`, 'from the box, the focus goes to New item')
+      })
+
+      await t.test('what was typed after Save stays, and the form with it', async () => {
+        let accept: (v: unknown) => void = () => {}
+        reply = () => new Promise((r) => { accept = r })
+        await press(toggle(`form:${ID}`))
+        type('Sent.')
+        await press(save())
+        type('Sent. And more.')
+        accept({ ok: true })
+        await settle()
+        assert.equal(isOpen(), true)
+        assert.equal(box().value, 'Sent. And more.')
+        assert.equal(message(), 'Saved.')
+        assert.equal(save()!.disabled, false)
+      })
+
+      await t.test('a refusal that comes on another worktree waits for the return', async () => {
+        let refuse: (v: unknown) => void = () => {}
+        reply = () => new Promise((r) => { refuse = r })
+        await press(save())
+        await read({ state: 'none', worktree: 'acme-api', refreshSeconds: 20, message: 'No initiative for this worktree' })
+        refuse({ ok: false, message: 'Not saved: away.' })
+        await settle()
+        assert.ok(!content.innerHTML.includes('Not saved'))
+        await read(ok(view('Six')))
+        assert.equal(message(), 'Not saved: away.')
+        assert.equal(box().value, 'Sent. And more.')
+        assert.equal(save()!.disabled, false)
+      })
+
       await t.test('with no initiative the tabs go', async () => {
         await read({ state: 'none', worktree: 'acme-web', refreshSeconds: 20, message: 'No initiative for this worktree' })
         assert.equal(byId('tabs').hidden, true)

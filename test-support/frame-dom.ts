@@ -265,6 +265,8 @@ export async function withFrame(
   const head = new El()
   const body = new El()
   const found = new Map<string, El>()
+  /** The innerHTML of #content when each element in `found` was made. */
+  const foundContentHtml = new Map<string, string>()
   const timers: Frame['timers'] = []
   const timeouts: Frame['timeouts'] = []
   let timeoutId = 1
@@ -274,8 +276,14 @@ export async function withFrame(
   const frameOn: OrcaOn = []
   const getElementById = (id: string): El | null => {
     // The panel draws into #content, so an id may live in the shell or in the content drawn
-    const html = body.innerHTML + (found.get('content')?.innerHTML ?? '')
+    const contentHtml = found.get('content')?.innerHTML ?? ''
+    const html = body.innerHTML + contentHtml
     if (!html.includes(`id="${id}"`)) return null
+    // If the id is not in the shell and the content HTML changed, make a new element
+    const inShell = body.innerHTML.includes(`id="${id}"`)
+    if (found.has(id) && !inShell && foundContentHtml.get(id) !== contentHtml) {
+      found.delete(id)
+    }
     if (!found.has(id)) {
       const el = new El()
       el.id = id
@@ -293,6 +301,7 @@ export async function withFrame(
         if (/\sdisabled[\s>]/.test(match[0])) el.disabled = true
       }
       found.set(id, el)
+      foundContentHtml.set(id, contentHtml)
     }
     return found.get(id)!
   }

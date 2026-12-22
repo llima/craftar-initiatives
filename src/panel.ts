@@ -367,6 +367,8 @@ function setupForm(
     const link = linkInput.value.trim()
 
     if (!text) {
+      // Store message for persistence across reads
+      saveMessages.set(view.id, 'Text is required.')
       const saveMsg = document.getElementById(`saveMsg-${view.id}`)
       if (saveMsg) saveMsg.textContent = 'Text is required.'
       return
@@ -375,6 +377,10 @@ function setupForm(
     savePending.add(view.id)
     // Disable this Save button
     saveBtn.disabled = true
+
+    // Remember what was sent
+    const sentText = text
+    const sentLink = link
 
     try {
       const input: { initiative: string; text: string; link?: string } = {
@@ -396,28 +402,37 @@ function setupForm(
       const sv = sec?.querySelector('[data-save]') as HTMLButtonElement | null
 
       if (result.ok) {
-        // Clear form and show success
-        if (ta) ta.value = ''
-        if (li) li.value = ''
-        formState.set(view.id, { text: '', link: '' })
         // Store message for persistence across reads
         saveMessages.set(view.id, 'Saved.')
-        // Close the form
-        openForms.delete(view.id)
-        // Check focus before draw: should focus New item button only if nothing else took it
-        const activeEl = document.activeElement as HTMLElement | null
-        const shouldFocusNewItem = !activeEl || activeEl === document.body ||
-          activeEl === ta || activeEl === li || activeEl === sv
-        // Draw at once
-        savePending.delete(view.id)
-        draw()
-        // Focus New item button only when nothing else took it
-        if (shouldFocusNewItem) {
-          focusToggle(`form:${view.id}`)
+        // Check if the form still holds what was sent
+        const nowText = ta?.value.trim() ?? ''
+        const nowLink = li?.value.trim() ?? ''
+        const unchanged = nowText === sentText && nowLink === sentLink
+        if (unchanged) {
+          // Clear form
+          if (ta) ta.value = ''
+          if (li) li.value = ''
+          formState.set(view.id, { text: '', link: '' })
+          // Close the form
+          openForms.delete(view.id)
+          // Check focus before draw: should focus New item button only if nothing else took it
+          const activeEl = document.activeElement as HTMLElement | null
+          const shouldFocusNewItem = !activeEl || activeEl === document.body ||
+            activeEl === ta || activeEl === li || activeEl === sv
+          // Draw, then focus
+          savePending.delete(view.id)
+          draw()
+          if (shouldFocusNewItem) {
+            focusToggle(`form:${view.id}`)
+          }
+        } else {
+          // Keep the form open with what was typed, enable Save again
+          if (sv) sv.disabled = false
+          savePending.delete(view.id)
+          draw()
         }
         // Read again to get updated view
         void read()
-        return // Skip the finally block's delete since we already did it
       } else {
         const msg = result.message ?? 'Could not save.'
         if (msgElNow) msgElNow.textContent = msg
@@ -431,14 +446,17 @@ function setupForm(
       // Store message for persistence across reads
       saveMessages.set(view.id, msg)
     } finally {
-      savePending.delete(view.id)
-      // Re-enable Save if still drawn and files allow (looked up in currentAnswer by id)
-      const sec = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
-      const sv = sec?.querySelector('[data-save]') as HTMLButtonElement | null
-      if (sv && currentAnswer?.state === 'ok') {
-        const currentView = currentAnswer.views.find((v) => v.id === view.id)
-        if (currentView) {
-          sv.disabled = currentView.writable !== true && currentView.writable !== 'paused'
+      // The pending state may have been cleared in the success branch already
+      if (savePending.has(view.id)) {
+        savePending.delete(view.id)
+        // Re-enable Save if still drawn and files allow (looked up in currentAnswer by id)
+        const sec = content.querySelector(`[data-initiative="${view.id}"]`) as HTMLElement | null
+        const sv = sec?.querySelector('[data-save]') as HTMLButtonElement | null
+        if (sv && currentAnswer?.state === 'ok') {
+          const currentView = currentAnswer.views.find((v) => v.id === view.id)
+          if (currentView) {
+            sv.disabled = currentView.writable !== true && currentView.writable !== 'paused'
+          }
         }
       }
     }
