@@ -10,11 +10,14 @@ export const PANEL_CSS = `
   --ini-accent: var(--orca-accent);
   --ini-ring: var(--orca-ring, #6b8afd);
   --ini-card: var(--orca-card);
+  /* Orca's own ring is a grey no text can be read in: what runs has its own blue. */
+  --ini-run: color-mix(in oklab, #6b8afd 86%, var(--ini-fg));
   --ini-attn: color-mix(in oklab, #f08a24 86%, var(--ini-fg));
   --ini-ok: color-mix(in oklab, #35b46a 86%, var(--ini-fg));
   --ini-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 }
 html.light {
+  --ini-run: color-mix(in oklab, #3557d4 90%, var(--ini-fg));
   --ini-attn: color-mix(in oklab, #c45f00 88%, var(--ini-fg));
   --ini-ok: color-mix(in oklab, #1d7f45 90%, var(--ini-fg));
 }
@@ -275,8 +278,8 @@ h2 {
   gap: 8px;
 }
 .front.matched {
-  border-color: var(--ini-ring);
-  box-shadow: 0 0 0 1px var(--ini-ring);
+  border-color: var(--ini-run);
+  box-shadow: 0 0 0 1px var(--ini-run);
 }
 .ft {
   display: flex;
@@ -312,7 +315,7 @@ h2 {
   background: color-mix(in oklab, var(--c, var(--ini-muted)) 15%, transparent);
 }
 .chip.running, .chip.open {
-  --c: var(--ini-ring);
+  --c: var(--ini-run);
 }
 .chip.waiting, .chip.new, .chip.closing {
   --c: var(--ini-attn);
@@ -352,7 +355,7 @@ h2 {
   color: var(--c, var(--ini-muted));
 }
 .mk.running, .mk.open {
-  --c: var(--ini-ring);
+  --c: var(--ini-run);
 }
 .mk.waiting, .mk.new, .mk.closing {
   --c: var(--ini-attn);
@@ -387,7 +390,7 @@ h2 {
   color: var(--c, var(--ini-muted));
 }
 .rs.running, .rs.open {
-  --c: var(--ini-ring);
+  --c: var(--ini-run);
 }
 .rs.waiting, .rs.new, .rs.closing {
   --c: var(--ini-attn);
