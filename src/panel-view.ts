@@ -18,18 +18,23 @@ export const NOTHING_OPEN: Opened = { form: new Set(), done: new Map() }
 
 // Types for panel answers from worker
 
+/** An item as the worker sends it: its text comes alone, when the screen asks for it. */
+type NoBody<T> = Omit<T, 'body'>
+type PageDemand = NoBody<Demand>
+type PagePlan = NoBody<Plan>
+
 export type PanelView = {
   id: string
   ok: boolean
-  initiative?: Omit<Initiative, 'dir'> // dir removed by worker
+  initiative?: Omit<Initiative, 'dir' | 'body'> // both removed by the worker
   matchedFront: string | null
   writable: false | 'closing' | 'newer schema' | 'unreadable' | 'paused' | true
   priorityWritable: boolean
   priorityStale?: boolean
-  fronts: { front: Front; matched: boolean; parallel: boolean; demands: { demand: Demand; plans: Plan[] }[] }[]
-  noFront: { demand: Demand; plans: Plan[] }[]
-  noDemand: Plan[]
-  backlog: (Pick<Backlog, 'id' | 'state' | 'stale'> & { label: string; link?: string })[]
+  fronts: { front: NoBody<Front>; matched: boolean; parallel: boolean; demands: { demand: PageDemand; plans: PagePlan[] }[] }[]
+  noFront: { demand: PageDemand; plans: PagePlan[] }[]
+  noDemand: PagePlan[]
+  backlog: (Pick<Backlog, 'id' | 'state' | 'stale'> & { label: string; link?: string; created?: string })[]
   priority: PriorityRow[]
   unreadable: Unreadable[]
   priorityText: string | null
@@ -210,13 +215,13 @@ function unreadableHtml(unreadable: Unreadable[]): string {
 }
 
 /** Render a plan row. */
-function planRowHtml(p: Plan): string {
+function planRowHtml(p: PagePlan): string {
   const stale = p.stale ? ' <em>being written</em>' : ''
   return `<div class="plan">${mark(p.state)}<span>${esc(p.title)}${stale} <small>plan, ${esc(p.state)}</small></span></div>`
 }
 
 /** Render a demand row (with its plans). */
-function demandRowHtml(d: { demand: Demand; plans: Plan[] }): string {
+function demandRowHtml(d: { demand: PageDemand; plans: PagePlan[] }): string {
   const stateRowClass = d.demand.state === 'done' ? ' done' : d.demand.state === 'dropped' ? ' dropped' : ''
   const stale = d.demand.stale ? ' <em>being written</em>' : ''
   let html = `<div class="row${stateRowClass}">${mark(d.demand.state)}<span class="rt">${esc(d.demand.title)}${stale}</span><span class="rs${stateClass(d.demand.state)}">${esc(d.demand.state)}</span></div>`

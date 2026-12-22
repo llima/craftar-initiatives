@@ -8,12 +8,12 @@ type Fronts = PanelView['fronts'][number]
 type DemandGroup = Fronts['demands'][number]
 
 const demand = (id: string, state: string, title = `Demand ${id}`, stale = false): DemandGroup =>
-  ({ demand: { id, title, front: 'f', state: state as 'queued', body: '', stale }, plans: [] })
+  ({ demand: { id, title, front: 'f', state: state as 'queued', stale }, plans: [] })
 const front = (id: string, state: string, demands: DemandGroup[] = [], more: Partial<Fronts> = {}): Fronts =>
-  ({ front: { id, title: `Front ${id}`, state: state as 'queued', work: [], body: '', stale: false }, matched: false, parallel: false, demands, ...more })
+  ({ front: { id, title: `Front ${id}`, state: state as 'queued', work: [], stale: false }, matched: false, parallel: false, demands, ...more })
 const view = (more: Partial<PanelView> = {}): PanelView => ({
   id: ID, ok: true,
-  initiative: { id: ID, schema: 1, title: 'Acme Billing', date: '2026-12-21', state: 'open', body: '', stale: false, readOnly: false },
+  initiative: { id: ID, schema: 1, title: 'Acme Billing', date: '2026-12-21', state: 'open', stale: false, readOnly: false },
   matchedFront: null, writable: true, priorityWritable: true, fronts: [], noFront: [], noDemand: [], backlog: [], priority: [], unreadable: [], priorityText: null,
   ...more,
 })
@@ -163,7 +163,7 @@ test('an empty pane says so, and the move message has its place all the same', (
 
 test('no inline style, and a state that is not known is text only', () => {
   const bad = 'x" onclick="y'
-  const plan = { id: 'p', title: 'Plan', demand: 'a', state: bad as 'draft', body: '', stale: false }
+  const plan = { id: 'p', title: 'Plan', demand: 'a', state: bad as 'draft', stale: false }
   const all = html({ fronts: [front('1', bad, [{ ...demand('a', bad), plans: [plan] }])], noDemand: [plan], backlog: [item('i')], priority: [dem('a')] })
   assert.ok(!all.includes('style="'))
   assert.ok(!all.includes('onclick="'))

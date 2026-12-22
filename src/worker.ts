@@ -51,28 +51,29 @@ function getClock(): Clock {
   return clockOverride ?? realClock
 }
 
-// PanelView is a View with dir removed and every entity's absent optional key removed,
-// plus priorityText: string | null
+// PanelView is a View with dir, every item's body and every absent optional key removed,
+// plus priorityText: string | null. A body is sent alone, when the screen asks for it.
 type PanelView = Omit<View, 'dir'> & { priorityText: string | null }
 
 /** Remove undefined keys from an object recursively, to produce clean JSON.
- *  Also removes the 'dir' key to ensure no absolute paths in answers. */
-function stripUndefinedAndDir<T>(obj: T): T {
+ *  Also removes 'dir', so no answer holds an absolute path, and 'body', which no page draws from a
+ *  read: Orca limits an answer's size. */
+function stripForPage<T>(obj: T): T {
   if (obj === null || typeof obj !== 'object') return obj
-  if (Array.isArray(obj)) return obj.map(stripUndefinedAndDir) as T
+  if (Array.isArray(obj)) return obj.map(stripForPage) as T
   const result: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(obj)) {
-    if (v !== undefined && k !== 'dir') {
-      result[k] = stripUndefinedAndDir(v)
+    if (v !== undefined && k !== 'dir' && k !== 'body') {
+      result[k] = stripForPage(v)
     }
   }
   return result as T
 }
 
-/** Convert a View to a PanelView (remove dir, strip undefined, add priorityText). */
+/** Convert a View to a PanelView (remove dir and bodies, strip undefined, add priorityText). */
 function toPanelView(view: View, priorityText: string | null): PanelView {
   const { dir, ...rest } = view
-  return stripUndefinedAndDir({ ...rest, priorityText })
+  return stripForPage({ ...rest, priorityText })
 }
 
 /** Ref pattern: ^(demands|backlog)/[a-z0-9][a-z0-9-]{0,63}$ */
@@ -83,7 +84,9 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   // State in memory only
   const cache: Cache = new Map()
-  const known: Map<string, string> = new Map() // initiative id -> dir
+  let known: Map<string, string> = new Map() // initiative id -> dir, as the last read showed them
+  let readsStarted = 0
+  let lastShown = 0
   let writeLock = false
 
   // Settings
@@ -119,10 +122,19 @@ export default function activate(orca: OrcaWorkerApi): void {
   // Handler: ini.read
   disposables.push(
     orca.panels.handle('ini.read', async () => {
+      const mine = ++readsStarted
       await loadSettings()
 
-      // Clear known on every read (forget shown ids)
-      known.clear()
+      /** What this read shows is what a press may name, unless a read started later has already ended. */
+      const show = (dirs: Map<string, string>): void => {
+        if (mine < lastShown) return
+        lastShown = mine
+        known = dirs
+      }
+      const none = (worktree: string | null, message: string) => {
+        show(new Map())
+        return { state: 'none', worktree, refreshSeconds, message }
+      }
 
       // 1. Read workspace context
       let ctx: { workspaceId?: unknown; branch?: string; displayName?: string } | null
@@ -133,10 +145,13 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
 
       if (ctx === null) {
-        return { state: 'none', worktree: null, refreshSeconds, message: 'No workspace in focus.' }
+        return none(null, 'No workspace in focus.')
       }
 
-      // 2. Read worktrees
+      const name = typeof ctx.displayName === 'string' ? ctx.displayName : null
+
+      // 2. Read worktrees. A failure forgets nothing: another page may still show what it read, and
+      // every press checks the folder again.
       let rows: RawWorktree[]
       try {
         rows = await readWorktrees(run)
@@ -147,24 +162,14 @@ export default function activate(orca: OrcaWorkerApi): void {
       // 3. Find focus
       const focus = focusFrom(rows, ctx.workspaceId, ctx.branch)
       if (focus === null) {
-        return {
-          state: 'none',
-          worktree: typeof ctx.displayName === 'string' ? ctx.displayName : null,
-          refreshSeconds,
-          message: 'This workspace is not a local folder.',
-        }
+        return none(name, 'This workspace is not a local folder.')
       }
 
       // 4. Find root
       const m = mainCheckout(focus.path)
       const root = findRoot(focus.path, m, getHome())
       if (root === null) {
-        return {
-          state: 'none',
-          worktree: typeof ctx.displayName === 'string' ? ctx.displayName : null,
-          refreshSeconds,
-          message: 'No initiative for this worktree. A coordinator opens one in docs/initiatives/.',
-        }
+        return none(name, 'No initiative for this worktree. A coordinator opens one in docs/initiatives/.')
       }
 
       // 5. Read folders and build views
@@ -173,18 +178,14 @@ export default function activate(orca: OrcaWorkerApi): void {
       const views = buildViews(folders, wi)
 
       if (views.length === 0) {
-        return {
-          state: 'none',
-          worktree: typeof ctx.displayName === 'string' ? ctx.displayName : null,
-          refreshSeconds,
-          message: 'No initiative for this worktree. A coordinator opens one in docs/initiatives/.',
-        }
+        return none(name, 'No initiative for this worktree. A coordinator opens one in docs/initiatives/.')
       }
 
-      // 6. Update known map and build panel views
+      // 6. Build the panel views, and remember what they show
+      const shownDirs = new Map<string, string>()
       const panelViews: PanelView[] = []
       for (const v of views) {
-        known.set(v.id, v.dir)
+        shownDirs.set(v.id, v.dir)
 
         // Get priorityText from the folder
         const folder = folders.find((f) => f.id === v.id)
@@ -193,9 +194,10 @@ export default function activate(orca: OrcaWorkerApi): void {
         panelViews.push(toPanelView(v, priorityText))
       }
 
+      show(shownDirs)
       return {
         state: 'ok',
-        worktree: typeof ctx.displayName === 'string' ? ctx.displayName : null,
+        worktree: name,
         refreshSeconds,
         views: panelViews,
       }

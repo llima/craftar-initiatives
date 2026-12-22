@@ -7,10 +7,10 @@ import type { PanelAnswer, PanelView } from './panel-view'
 const ID = '2026-12-21-acme-billing'
 const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)) }
 const front = (id: string, state: 'running' | 'done'): PanelView['fronts'][number] =>
-  ({ front: { id, title: `Front ${id}`, state, work: [], body: '', stale: false }, matched: false, parallel: false, demands: [] })
+  ({ front: { id, title: `Front ${id}`, state, work: [], stale: false }, matched: false, parallel: false, demands: [] })
 const view = (title: string, more: Partial<PanelView> = {}): PanelView => ({
   id: ID, ok: true,
-  initiative: { id: ID, schema: 1, title, date: '2026-12-21', state: 'open', body: '', stale: false, readOnly: false },
+  initiative: { id: ID, schema: 1, title, date: '2026-12-21', state: 'open', stale: false, readOnly: false },
   matchedFront: null, writable: true, priorityWritable: true, fronts: [front('live', 'running'), front('ended', 'done')], noFront: [], noDemand: [],
   backlog: [{ id: 'a', state: 'new', stale: false, label: 'Item a' }, { id: 'b', state: 'new', stale: false, label: 'Item b' }],
   priority: [], unreadable: [], priorityText: null, ...more,

@@ -1701,3 +1701,125 @@ test('a gone listed backlog item with another demand unreadable names demands/, 
   assert.deepEqual(row && { kind: row.kind, file: row.file }, { kind: 'unreadable', file: 'demands/' })
   await w.deactivate()
 })
+
+// Reads whose `worktree ps` the test answers by hand, one resolver per read
+function heldReads(): { runner: CliRunner; held: ((v: unknown) => void)[]; waiting: (n: number) => Promise<void> } {
+  const held: ((v: unknown) => void)[] = []
+  const runner: CliRunner = () => new Promise((resolve) => held.push(resolve))
+  const waiting = async (n: number): Promise<void> => {
+    for (let i = 0; i < 1000 && held.length < n; i++) await new Promise((r) => setImmediate(r))
+    assert.equal(held.length, n, `${n} reads should be waiting on worktree ps`)
+  }
+  return { runner, held, waiting }
+}
+
+const ACME = '2026-12-21-acme-billing'
+const OTHER = '2026-12-20-acme-site'
+const GONE = 'This initiative is no longer shown. Read again.'
+
+/** A second root in the same home, holding one other initiative. */
+function writeOtherRoot(home: string): string {
+  const root = join(home, 'other')
+  mkdirSync(join(root, '.git'), { recursive: true })
+  const dir = join(root, 'docs/initiatives', OTHER)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'initiative.md'), '---\nschema: 1\nkind: initiative\ntitle: Site\ndate: 2026-12-20\nstate: open\n---\n')
+  return root
+}
+
+const rowAt = (path: string): unknown => ({
+  worktrees: [{ address: { worktree: 'wt-1' }, hostId: 'local', path, branch: 'refs/heads/feat/login-form' }],
+})
+
+test('ini.read sends no text of any item, and keeps a backlog item label', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const answer = (await w.request('ini.read', {})) as ReadAnswer
+  const json = JSON.stringify(answer)
+  for (const text of ['Initiative body text.', 'Front A body.', 'Demand 1 body.', 'Plan body.']) {
+    assert.ok(!json.includes(text), `ini.read should not send "${text}"`)
+  }
+  assert.ok(!json.includes('"body"'), 'no body key')
+  const view = answer.views![0] as { backlog: { label: string }[] }
+  assert.equal(view.backlog[0].label, 'Backlog body.')
+  await w.deactivate()
+})
+
+test('a press is accepted while the next read still runs', async () => {
+  const { root, home } = setupFixture()
+  const { runner, held, waiting } = heldReads()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  main.setCliRunnerForTests(runner)
+  const second = w.request('ini.read', {})
+  await waiting(1)
+  const saved = (await w.request('ini.backlog.add', { initiative: ACME, text: 'x' })) as WriteAnswer
+  assert.deepEqual([saved.ok, saved.message], [true, undefined])
+  held[0]({ worktrees: [] })
+  await second
+  await w.deactivate()
+})
+
+test('two reads at once: the later one wins, whichever answers last', async () => {
+  const { root, home } = setupFixture()
+  const other = writeOtherRoot(home)
+  const { runner, held, waiting } = heldReads()
+  main.setCliRunnerForTests(runner)
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const first = w.request('ini.read', {})
+  await waiting(1)
+  const second = w.request('ini.read', {})
+  await waiting(2)
+  held[1](rowAt(join(root, 'projects/acme-api')))
+  assert.equal(((await second) as ReadAnswer).state, 'ok')
+  held[0](rowAt(other))
+  assert.equal(((await first) as ReadAnswer).state, 'ok')
+  const late = (await w.request('ini.backlog.add', { initiative: OTHER, text: 'x' })) as WriteAnswer
+  assert.equal(late.message, GONE)
+  const saved = (await w.request('ini.backlog.add', { initiative: ACME, text: 'x' })) as WriteAnswer
+  assert.equal(saved.ok, true)
+  await w.deactivate()
+})
+
+test('two reads at once: what the first to end showed is accepted while the other waits', async () => {
+  const { root, home } = setupFixture()
+  const { runner, held, waiting } = heldReads()
+  main.setCliRunnerForTests(runner)
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const first = w.request('ini.read', {})
+  await waiting(1)
+  const second = w.request('ini.read', {})
+  await waiting(2)
+  held[0](rowAt(join(root, 'projects/acme-api')))
+  await first
+  const saved = (await w.request('ini.backlog.add', { initiative: ACME, text: 'x' })) as WriteAnswer
+  assert.equal(saved.ok, true)
+  held[1]({ worktrees: [] })
+  await second
+  await w.deactivate()
+})
+
+test('a failed read keeps what was shown; a read that finds none forgets it', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  main.setCliRunnerForTests(async () => {
+    throw new Error('no')
+  })
+  assert.equal(((await w.request('ini.read', {})) as ReadAnswer).state, 'error')
+  const saved = (await w.request('ini.backlog.add', { initiative: ACME, text: 'x' })) as WriteAnswer
+  assert.equal(saved.ok, true)
+  main.setCliRunnerForTests(async () => ({ worktrees: [] }))
+  assert.equal(((await w.request('ini.read', {})) as ReadAnswer).state, 'none')
+  const after = (await w.request('ini.backlog.add', { initiative: ACME, text: 'x' })) as WriteAnswer
+  assert.equal(after.message, GONE)
+  await w.deactivate()
+})
