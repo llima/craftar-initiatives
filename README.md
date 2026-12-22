@@ -23,7 +23,7 @@ Orca asks you to approve it and lists the two capabilities it asks for; the Warn
 
 The plugin shows an initiative; it creates none. An initiative is a folder of small Markdown files in your repository, written by whoever plans the work: an agent session that coordinates others, or you, by hand. With no folder, the panel says `No initiative for this worktree.`
 
-It is `docs/initiatives/<YYYY-MM-DD>-<slug>/` in the main checkout of the repository, or of a folder above it, and every linked worktree finds the same one. It is working state, so consider adding `docs/initiatives/` to `.gitignore`.
+It is `docs/initiatives/<YYYY-MM-DD>-<slug>/` in the main checkout of the repository, or of a folder above it, and every linked worktree finds the same one. A project added to Orca as a plain folder, not a git repository, is not supported yet. It is working state, so consider adding `docs/initiatives/` to `.gitignore`.
 
 A file starts with its keys between two `---` lines, one `key: value` a line; what follows is its text, which the screen shows. A file's name without `.md` is its id: lower case letters, digits and hyphens. The smallest whole example:
 
@@ -113,7 +113,7 @@ The whole initiative in one editor tab: the fronts as a board, the priority and 
 - **Open it** with Open screen in the panel. Orca opens a plugin's editor only over a file, so the tab is the initiative's own `initiative.md`; the screen never edits it.
 - Orca opens `initiative.md` as Markdown until you open its screen. That window then keeps the screen for that file, and switching the tab to Source brings the text back. After Orca restarts the file opens as Markdown again: press Open screen.
 - Orca opens the tab in the workspace that holds the file, and brings that workspace into focus. Opened from a linked worktree or from a project inside the folder, that is another workspace, and the screen, like the panel, shows the initiatives of the workspace in focus.
-- When no open workspace on this computer holds the file, the press is refused, because Orca would add the folder to your projects. It is refused too when the workspace that holds it shows other initiatives, as an outer folder with its own `docs/initiatives/` does.
+- When no open workspace on this computer holds the file, the press is refused, because Orca would add the folder to your projects. It is refused too when the workspace that holds it shows other initiatives, as an outer folder with its own `docs/initiatives/` does, and while a workspace that holds the file is being removed.
 
 ## What it reads
 
