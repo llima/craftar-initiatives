@@ -14,3 +14,8 @@ test("a state's text never takes Orca's ring, a grey too light to read: the ring
   }
   assert.equal(PANEL_CSS.match(/--ini-run: color-mix/g)?.length, 2)
 })
+
+test('the page tells the browser its theme, so that the scroll bars and the fields follow it', () => {
+  assert.match(PANEL_CSS, /\nhtml\.dark \{\n  color-scheme: dark;\n\}/)
+  assert.match(PANEL_CSS, /\nhtml\.light \{\n  color-scheme: light;/)
+})

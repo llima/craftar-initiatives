@@ -16,7 +16,11 @@ export const PANEL_CSS = `
   --ini-ok: color-mix(in oklab, #35b46a 86%, var(--ini-fg));
   --ini-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 }
+html.dark {
+  color-scheme: dark;
+}
 html.light {
+  color-scheme: light;
   --ini-run: color-mix(in oklab, #3557d4 90%, var(--ini-fg));
   --ini-attn: color-mix(in oklab, #b85900 86%, var(--ini-fg));
   --ini-ok: color-mix(in oklab, #1d7f45 90%, var(--ini-fg));
