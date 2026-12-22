@@ -12,7 +12,7 @@ import {
   type CliRunner,
   type RawWorktree,
 } from './orca-cli'
-import { readRoot, readFolder, plainChain, mayHoldAnItem, type Cache, type Folder } from './folder'
+import { readRoot, readFolder, plainChain, mayHoldAnItem, ENTITY_ID_RE, type Cache, type Folder } from './folder'
 import { buildViews, moveRef, type View, type Ref } from './view'
 import { mainCheckout, findRoot, workItem, focusFrom, type Focus } from './locate'
 import { createBacklog, type Clock, realClock } from './backlog'
@@ -78,6 +78,19 @@ function toPanelView(view: View, priorityText: string | null): PanelView {
 
 /** Ref pattern: ^(demands|backlog)/[a-z0-9][a-z0-9-]{0,63}$ */
 const REF_PATTERN = /^(demands|backlog)\/[a-z0-9][a-z0-9-]{0,63}$/
+
+/** What the screen may ask the text of: the initiative itself, or an item by its folder and id. */
+type TextRef = { folder: 'fronts' | 'demands' | 'plans' | 'backlog'; id: string } | 'initiative'
+
+function textRef(ref: unknown): TextRef | null {
+  if (typeof ref !== 'string') return null
+  if (ref === 'initiative') return ref
+  const at = ref.indexOf('/')
+  const folder = ref.slice(0, at)
+  const id = ref.slice(at + 1)
+  if (folder !== 'fronts' && folder !== 'demands' && folder !== 'plans' && folder !== 'backlog') return null
+  return ENTITY_ID_RE.test(id) ? { folder, id } : null
+}
 
 export default function activate(orca: OrcaWorkerApi): void {
   const disposables: Disposable[] = []
@@ -201,6 +214,41 @@ export default function activate(orca: OrcaWorkerApi): void {
         refreshSeconds,
         views: panelViews,
       }
+    })
+  )
+
+  // Handler: ini.text, the text of one item the screen opened. It reads, and writes nothing.
+  disposables.push(
+    orca.panels.handle('ini.text', async (input) => {
+      const { initiative, ref } = (input ?? {}) as { initiative?: unknown; ref?: unknown }
+      const dir = typeof initiative === 'string' ? known.get(initiative) : undefined
+      if (dir === undefined) {
+        return { ok: false, message: 'This initiative is no longer shown. Read again.' }
+      }
+      const wanted = textRef(ref)
+      if (wanted === null) {
+        return { ok: false, message: 'This item is not shown here.' }
+      }
+      // The folder and those above it are still plain folders: a link is never read through
+      if (!plainChain(dir)) {
+        return { ok: false, message: 'The initiative folder is gone.' }
+      }
+
+      const folder = readFolder(dir, cache)
+      if (!folder.ok) {
+        return { ok: false, message: 'This initiative cannot be read right now.' }
+      }
+      const items: { id: string; body: string; stale: boolean }[] =
+        wanted === 'initiative' ? [folder.initiative] : folder[wanted.folder]
+      const item = wanted === 'initiative' ? items[0] : items.find((i) => i.id === wanted.id)
+      if (item) {
+        return { ok: true, text: item.body, stale: item.stale }
+      }
+      const places = wanted === 'initiative' ? [] : [`${wanted.folder}/`, `${wanted.folder}/${wanted.id}.md`]
+      if (folder.unreadable.some((u) => places.includes(u.file) && mayHoldAnItem(u))) {
+        return { ok: false, message: 'This item cannot be read right now.' }
+      }
+      return { ok: false, message: 'This item is no longer there.' }
     })
   )
 

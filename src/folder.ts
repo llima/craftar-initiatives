@@ -5,7 +5,7 @@ import { parse, isInteger, isTimestamp, isDate, MAX_BYTES, type Value } from './
 
 // Patterns
 const INITIATIVE_FOLDER_RE = /^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]{0,63}$/
-const ENTITY_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
+export const ENTITY_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 const PRIORITY_REF_RE = /^- (demands|backlog)\/([a-z0-9][a-z0-9-]{0,63})$/
 
 // Cache: keyed by absolute file path, value is the entity

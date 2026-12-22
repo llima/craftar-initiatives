@@ -3,7 +3,7 @@ import { test, afterEach } from 'node:test'
 import { mockHost, mountWorker } from 'orca/testing'
 import type { JsonValue } from 'orca/host'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync, readFileSync, chmodSync, renameSync, symlinkSync, cpSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync, chmodSync, renameSync, symlinkSync, cpSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tempDir, removeTempDirs } from '../test-support/tmp'
 import { nonJsonPath } from '../test-support/orca-json'
@@ -1821,5 +1821,88 @@ test('a failed read keeps what was shown; a read that finds none forgets it', as
   assert.equal(((await w.request('ini.read', {})) as ReadAnswer).state, 'none')
   const after = (await w.request('ini.backlog.add', { initiative: ACME, text: 'x' })) as WriteAnswer
   assert.equal(after.message, GONE)
+  await w.deactivate()
+})
+
+type TextAnswer = { ok: boolean; text?: string; stale?: boolean; message?: string }
+
+/** Every file under a folder with its bytes, to show that nothing was written. */
+function snapshot(dir: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (e.isFile()) out[join(e.parentPath, e.name)] = readFileSync(join(e.parentPath, e.name), 'utf8')
+  }
+  return out
+}
+
+test('ini.text answers the text of one item of each kind, and writes nothing', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const ask = async (ref: unknown, initiative = ACME) =>
+    (await w.request('ini.text', { initiative, ref } as Record<string, JsonValue>)) as TextAnswer
+  const before = snapshot(initDir)
+
+  assert.deepEqual(await ask('initiative'), { ok: false, message: GONE }, 'nothing was shown yet')
+  await w.request('ini.read', {})
+  const expected: [string, string][] = [
+    ['initiative', 'Initiative body text.'],
+    ['fronts/1-module-a', 'Front A body.'],
+    ['demands/1-invoice-export', 'Demand 1 body.'],
+    ['plans/2-login-form-1', 'Plan body.'],
+    ['backlog/20261221090100-a3f9c2', 'Backlog body.'],
+  ]
+  for (const [ref, text] of expected) {
+    const a = await ask(ref)
+    assert.deepEqual([a.ok, a.text?.trim(), a.stale], [true, text, false], ref)
+  }
+  for (const ref of ['../x', 'demands/../x', 'demands/1-invoice-export.md', 'priority', 'other/x', '', 5, null]) {
+    assert.deepEqual(await ask(ref), { ok: false, message: 'This item is not shown here.' }, String(ref))
+  }
+  assert.deepEqual(await ask('demands/9-none'), { ok: false, message: 'This item is no longer there.' })
+  assert.deepEqual(await ask('initiative', OTHER), { ok: false, message: GONE })
+  assert.deepEqual(snapshot(initDir), before)
+  await w.deactivate()
+})
+
+test('ini.text: a last good text is marked stale; an item never read well says it cannot be read', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  writeFileSync(join(initDir, 'demands/4-half.md'), '---\nkind: demand\n')
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  const ask = async (ref: string) => (await w.request('ini.text', { initiative: ACME, ref })) as TextAnswer
+  const CANNOT = { ok: false, message: 'This item cannot be read right now.' }
+
+  assert.deepEqual(await ask('demands/4-half'), CANNOT)
+  writeFileSync(join(initDir, 'demands/3-report.md'), '---\nkind: demand\n')
+  const stale = await ask('demands/3-report')
+  assert.deepEqual([stale.ok, stale.text?.trim(), stale.stale], [true, 'Demand 3 body.', true])
+
+  // A folder that is a link is not read, so nothing is known about what it holds
+  renameSync(join(initDir, 'plans'), join(home, 'plans-away'))
+  symlinkSync(join(home, 'plans-away'), join(initDir, 'plans'))
+  assert.deepEqual(await ask('plans/9-none'), CANNOT)
+  await w.deactivate()
+})
+
+test('ini.text refuses an initiative that cannot be read, and one that became a link', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  // Never read well since the worker started: shown by its id alone
+  writeFileSync(join(initDir, 'initiative.md'), '---\nkind: initiative\n')
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  const ask = async (ref: string) => (await w.request('ini.text', { initiative: ACME, ref })) as TextAnswer
+
+  for (const ref of ['initiative', 'demands/3-report', 'demands/9-none']) {
+    assert.deepEqual(await ask(ref), { ok: false, message: 'This initiative cannot be read right now.' }, ref)
+  }
+  renameSync(initDir, join(home, 'away'))
+  symlinkSync(join(home, 'away'), initDir)
+  assert.deepEqual(await ask('initiative'), { ok: false, message: 'The initiative folder is gone.' })
   await w.deactivate()
 })
