@@ -18,7 +18,7 @@ export const PANEL_CSS = `
 }
 html.light {
   --ini-run: color-mix(in oklab, #3557d4 90%, var(--ini-fg));
-  --ini-attn: color-mix(in oklab, #c45f00 88%, var(--ini-fg));
+  --ini-attn: color-mix(in oklab, #b85900 86%, var(--ini-fg));
   --ini-ok: color-mix(in oklab, #1d7f45 90%, var(--ini-fg));
 }
 html, body {
