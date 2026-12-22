@@ -18,18 +18,23 @@ export const NOTHING_OPEN: Opened = { form: new Set(), done: new Map() }
 
 // Types for panel answers from worker
 
+/** An item as the worker sends it: its text comes alone, when the screen asks for it. */
+type NoBody<T> = Omit<T, 'body'>
+type PageDemand = NoBody<Demand>
+type PagePlan = NoBody<Plan>
+
 export type PanelView = {
   id: string
   ok: boolean
-  initiative?: Omit<Initiative, 'dir'> // dir removed by worker
+  initiative?: Omit<Initiative, 'dir' | 'body'> // both removed by the worker
   matchedFront: string | null
   writable: false | 'closing' | 'newer schema' | 'unreadable' | 'paused' | true
   priorityWritable: boolean
   priorityStale?: boolean
-  fronts: { front: Front; matched: boolean; parallel: boolean; demands: { demand: Demand; plans: Plan[] }[] }[]
-  noFront: { demand: Demand; plans: Plan[] }[]
-  noDemand: Plan[]
-  backlog: (Pick<Backlog, 'id' | 'state' | 'stale'> & { label: string; link?: string })[]
+  fronts: { front: NoBody<Front>; matched: boolean; parallel: boolean; demands: { demand: PageDemand; plans: PagePlan[] }[] }[]
+  noFront: { demand: PageDemand; plans: PagePlan[] }[]
+  noDemand: PagePlan[]
+  backlog: (Pick<Backlog, 'id' | 'state' | 'stale'> & { label: string; link?: string; created?: string })[]
   priority: PriorityRow[]
   unreadable: Unreadable[]
   priorityText: string | null
@@ -67,7 +72,7 @@ export function esc(s: string): string {
     .replace(/'/g, '&#39;')
 }
 
-const REFRESH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>'
+export const REFRESH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>'
 
 // The logo: decorative, the store icon (assets/icon.svg) inline: the logo's squares as list bullets with three grey lines, on the dark tile.
 export const LOGO_ICON = '<svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="10" fill="#0A0E13"/><g transform="translate(4.48 4.48) scale(2.29)"><path d="M2.2 2h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2z" fill="#E7ECF1"/><path d="M2.2 9h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2z" fill="#E9915A"/><path d="M2.2 16h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2z" fill="#7FB4D6"/><path d="M11 4h11a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1zM11 11h11a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1zM11 18h7a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-7a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1z" fill="#8A96A3"/></g></svg>'
@@ -97,7 +102,7 @@ function mark(state: string): string {
   return `<svg class="mk${stateClass(state)}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`
 }
 
-function chip(state: string): string {
+export function chip(state: string): string {
   return `<span class="chip${stateClass(state)}">${esc(state)}</span>`
 }
 
@@ -135,7 +140,7 @@ export function errorHtml(answer: PanelErrorAnswer): string {
 }
 
 /** The writable note for a view, if any. */
-function writableNote(view: PanelView): string {
+export function writableNote(view: PanelView): string {
   if (view.writable === 'paused') {
     return '<div class="note">Paused: writes still allowed.</div>'
   }
@@ -204,30 +209,41 @@ export function newItems(answer: PanelAnswer): number {
 }
 
 /** Render the unreadable files section. */
-function unreadableHtml(unreadable: Unreadable[]): string {
+export function unreadableHtml(unreadable: Unreadable[]): string {
   if (unreadable.length === 0) return ''
   return unreadable.map((u) => `<p class="bad">Cannot read: ${esc(u.file)}</p>`).join('')
 }
 
+type Place = 'head' | 'front' | 'demand' | 'plan' | 'priority' | 'backlog'
+
+/**
+ * An item's title: plain text in the panel; on the screen (`items`) the button that opens its text.
+ * The key also says where it is drawn, because one item may be drawn twice.
+ */
+function titleHtml(title: string, ref: string, place: Place, items: boolean): string {
+  if (!items) return esc(title)
+  return `<button type="button" class="it-btn" data-item="${esc(ref)}" data-key="${place}:${esc(ref)}">${esc(title)}</button>`
+}
+
 /** Render a plan row. */
-function planRowHtml(p: Plan): string {
+function planRowHtml(p: PagePlan, items: boolean): string {
   const stale = p.stale ? ' <em>being written</em>' : ''
-  return `<div class="plan">${mark(p.state)}<span>${esc(p.title)}${stale} <small>plan, ${esc(p.state)}</small></span></div>`
+  return `<div class="plan">${mark(p.state)}<span>${titleHtml(p.title, `plans/${p.id}`, 'plan', items)}${stale} <small>plan, ${esc(p.state)}</small></span></div>`
 }
 
 /** Render a demand row (with its plans). */
-function demandRowHtml(d: { demand: Demand; plans: Plan[] }): string {
+function demandRowHtml(d: { demand: PageDemand; plans: PagePlan[] }, items: boolean): string {
   const stateRowClass = d.demand.state === 'done' ? ' done' : d.demand.state === 'dropped' ? ' dropped' : ''
   const stale = d.demand.stale ? ' <em>being written</em>' : ''
-  let html = `<div class="row${stateRowClass}">${mark(d.demand.state)}<span class="rt">${esc(d.demand.title)}${stale}</span><span class="rs${stateClass(d.demand.state)}">${esc(d.demand.state)}</span></div>`
+  let html = `<div class="row${stateRowClass}">${mark(d.demand.state)}<span class="rt">${titleHtml(d.demand.title, `demands/${d.demand.id}`, 'demand', items)}${stale}</span><span class="rs${stateClass(d.demand.state)}">${esc(d.demand.state)}</span></div>`
   for (const p of d.plans) {
-    html += planRowHtml(p)
+    html += planRowHtml(p, items)
   }
   return html
 }
 
 /** Render a front card. */
-function frontCardHtml(f: PanelView['fronts'][number]): string {
+function frontCardHtml(f: PanelView['fronts'][number], items: boolean): string {
   const cls = f.matched ? 'card front matched' : 'card front'
   const p = progress(f.demands.map((d) => d.demand))
   const tags: string[] = []
@@ -237,19 +253,19 @@ function frontCardHtml(f: PanelView['fronts'][number]): string {
   if (f.front.stale) tags.push('<em>being written</em>')
   tags.push(`<span class="pg">${p.text}</span>`)
   const bar = p.total > 0 ? `<progress class="bar" max="${p.total}" value="${p.done}" aria-hidden="true"></progress>` : ''
-  const rows = f.demands.map(demandRowHtml).join('')
-  return `<div class="${cls}"><div class="ft"><h4>${esc(f.front.title)}</h4>${chip(f.front.state)}</div><div class="fm">${tags.join('')}</div>${bar}<div class="rows">${rows}</div></div>`
+  const rows = f.demands.map((d) => demandRowHtml(d, items)).join('')
+  return `<div class="${cls}"><div class="ft"><h4>${titleHtml(f.front.title, `fronts/${f.front.id}`, 'front', items)}</h4>${chip(f.front.state)}</div><div class="fm">${tags.join('')}</div>${bar}<div class="rows">${rows}</div></div>`
 }
 
 /** Render the fronts pane. */
-function frontsPaneHtml(view: PanelView, opened: Opened): string {
+export function frontsPaneHtml(view: PanelView, opened: Opened, items = false): string {
   const { live, finished } = splitFronts(view)
 
   let html = ''
   // Fronts heading and live front cards
   if (live.length > 0) {
     html += `<h3 class="sec">Fronts <span>${live.length}</span></h3>`
-    html += live.map(frontCardHtml).join('')
+    html += live.map((f) => frontCardHtml(f, items)).join('')
   } else if (finished.length === 0 && view.noFront.length === 0 && view.noDemand.length === 0) {
     html += '<p class="hint">No fronts yet.</p>'
   }
@@ -257,13 +273,13 @@ function frontsPaneHtml(view: PanelView, opened: Opened): string {
   // No front
   if (view.noFront.length > 0) {
     html += `<h3 class="sec">No front <span>${view.noFront.length}</span></h3>`
-    html += `<div class="card rows">${view.noFront.map(demandRowHtml).join('')}</div>`
+    html += `<div class="card rows">${view.noFront.map((d) => demandRowHtml(d, items)).join('')}</div>`
   }
 
   // No demand
   if (view.noDemand.length > 0) {
     html += `<h3 class="sec">No demand <span>${view.noDemand.length}</span></h3>`
-    html += `<div class="card rows">${view.noDemand.map(planRowHtml).join('')}</div>`
+    html += `<div class="card rows">${view.noDemand.map((p) => planRowHtml(p, items)).join('')}</div>`
   }
 
   // Done and parked (foldable)
@@ -271,7 +287,7 @@ function frontsPaneHtml(view: PanelView, opened: Opened): string {
     const isOpen = doneIsOpen(view, opened)
     html += `<button class="sec fold" type="button" data-toggle="done:${esc(view.id)}" aria-expanded="${isOpen}">Done and parked <span>${finished.length}</span></button>`
     if (isOpen) {
-      html += finished.map(frontCardHtml).join('')
+      html += finished.map((f) => frontCardHtml(f, items)).join('')
     }
   }
 
@@ -289,7 +305,7 @@ function findFrontTitle(view: PanelView, demandId: string): string {
 }
 
 /** Render the priority pane. */
-function priorityPaneHtml(view: PanelView): string {
+export function priorityPaneHtml(view: PanelView, items = false): string {
   let html = ''
   if (view.priorityStale) {
     html += '<div class="note">priority.md is being written: showing the last good read.</div>'
@@ -316,6 +332,7 @@ function priorityPaneHtml(view: PanelView): string {
         continue
       }
       const where = row.kind === 'backlog' ? 'Backlog' : findFrontTitle(view, row.id)
+      const title = titleHtml(row.title, row.ref, 'priority', items)
       const stale = row.stale ? ' <em>being written</em>' : ''
       if (row.movable) {
         num++
@@ -325,10 +342,10 @@ function priorityPaneHtml(view: PanelView): string {
         const downDis = !view.priorityWritable || isLast ? ' disabled' : ''
         const firstDis = !view.priorityWritable || isFirst ? ' disabled' : ''
         const buttons = `<span class="mv"><button type="button" title="Up" aria-label="Up: ${esc(row.title)}" data-move="up" data-ref="${esc(row.ref)}" data-initiative="${esc(view.id)}"${upDis}>${moveIcon(ICON_UP)}</button><button type="button" title="Down" aria-label="Down: ${esc(row.title)}" data-move="down" data-ref="${esc(row.ref)}" data-initiative="${esc(view.id)}"${downDis}>${moveIcon(ICON_DOWN)}</button><button type="button" title="First" aria-label="First: ${esc(row.title)}" data-move="first" data-ref="${esc(row.ref)}" data-initiative="${esc(view.id)}"${firstDis}>${moveIcon(ICON_FIRST)}</button></span>`
-        html += `<div class="row q"><span class="no">${num}</span><span class="rt">${esc(row.title)}${stale}<small>${mark(row.state)}${esc(row.state)} \u00b7 ${esc(where)}</small></span>${buttons}</div>`
+        html += `<div class="row q"><span class="no">${num}</span><span class="rt">${title}${stale}<small>${mark(row.state)}${esc(row.state)} \u00b7 ${esc(where)}</small></span>${buttons}</div>`
       } else {
         // Non-movable row: no number, no buttons
-        html += `<div class="row q"><span class="no"></span><span class="rt">${esc(row.title)}${stale}<small>${mark(row.state)}${esc(row.state)} \u00b7 ${esc(where)}</small></span></div>`
+        html += `<div class="row q"><span class="no"></span><span class="rt">${title}${stale}<small>${mark(row.state)}${esc(row.state)} \u00b7 ${esc(where)}</small></span></div>`
       }
     }
     html += '</div>'
@@ -338,7 +355,7 @@ function priorityPaneHtml(view: PanelView): string {
 }
 
 /** Render the backlog pane. */
-function backlogPaneHtml(view: PanelView, opened: Opened): string {
+export function backlogPaneHtml(view: PanelView, opened: Opened, items = false): string {
   const formOpen = opened.form.has(view.id)
   const disabled = view.writable !== true && view.writable !== 'paused' ? ' disabled' : ''
   let html = ''
@@ -357,7 +374,7 @@ function backlogPaneHtml(view: PanelView, opened: Opened): string {
     for (const b of view.backlog) {
       const stale = b.stale ? ' <em>being written</em>' : ''
       const link = b.link ? `<small class="lk">${esc(b.link)}</small>` : ''
-      html += `<div class="row">${mark(b.state)}<span class="rt">${esc(b.label)}${stale}${link}</span><span class="rs${stateClass(b.state)}">${esc(b.state)}</span></div>`
+      html += `<div class="row">${mark(b.state)}<span class="rt">${titleHtml(b.label, `backlog/${b.id}`, 'backlog', items)}${stale}${link}</span><span class="rs${stateClass(b.state)}">${esc(b.state)}</span></div>`
     }
     html += '</div>'
   } else {
@@ -367,13 +384,16 @@ function backlogPaneHtml(view: PanelView, opened: Opened): string {
 }
 
 /** Render the head of a view. */
-function headHtml(view: PanelView): string {
+export function headHtml(view: PanelView, items = false): string {
   if (!view.initiative) return ''
   const allDemands = [...view.fronts.flatMap((f) => f.demands.map((d) => d.demand)), ...view.noFront.map((d) => d.demand)]
   const p = progress(allDemands)
   const frontWord = view.fronts.length === 1 ? 'front' : 'fronts'
   const demandText = p.total === 0 ? 'no demands' : `${p.done} of ${p.total} demands done`
-  return `<div class="ih"><div class="it"><h2>${esc(view.initiative.title)}</h2>${chip(view.initiative.state)}</div><div class="im">${esc(view.initiative.date)}<span class="sum"> \u00b7 ${view.fronts.length} ${frontWord} \u00b7 ${demandText}</span></div></div>`
+  // The panel opens the screen; the screen does not open itself
+  const id = esc(view.id)
+  const open = items ? '' : `<button type="button" class="btn" data-screen="${id}">Open screen</button><div class="save-message" id="screenMsg-${id}" role="status"></div>`
+  return `<div class="ih"><div class="it"><h2>${titleHtml(view.initiative.title, 'initiative', 'head', items)}</h2>${chip(view.initiative.state)}</div><div class="im">${esc(view.initiative.date)}<span class="sum"> \u00b7 ${view.fronts.length} ${frontWord} \u00b7 ${demandText}</span></div>${open}</div>`
 }
 
 /** Render a single view section. */

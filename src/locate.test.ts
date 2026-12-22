@@ -5,7 +5,7 @@ import { platform } from 'node:os'
 import { join, dirname } from 'node:path'
 import { mkdirSync, writeFileSync, symlinkSync } from 'node:fs'
 import { tempDir, removeTempDirs } from '../test-support/tmp'
-import { mainCheckout, findRoot, workItem, focusFrom, type Focus } from './locate'
+import { mainCheckout, findRoot, workItem, focusFrom, holder, type Focus } from './locate'
 import type { RawWorktree } from './orca-cli'
 
 after(removeTempDirs)
@@ -327,4 +327,33 @@ test('a linked worktree of the root, outside it, finds the root and its work ite
   assert.equal(m, root)
   assert.equal(findRoot(wt, m, home), root)
   assert.equal(workItem(root, m, 'feat/x'), '. feat/x')
+})
+
+describe('holder: the open workspace on this computer that Orca would open the file in, the deepest', () => {
+  const FILE = '/w/acme-web/docs/initiatives/2026-12-21-acme-billing/initiative.md'
+  const row = (path: string, more: Partial<RawWorktree> = {}): RawWorktree => ({ hostId: 'local', path, ...more })
+  const cases: [string, RawWorktree[], string | null][] = [
+    ['a folder above it', [row('/w/acme-web')], '/w/acme-web'],
+    ['a folder above it, with a slash at the end', [row('/w/acme-web/')], '/w/acme-web/'],
+    ['one of several', [row('/x'), row('/w')], '/w'],
+    ['the deepest, whatever the order', [row('/w'), row('/w/acme-web'), row('/')], '/w/acme-web'],
+    ['the deepest that is not archived', [row('/w'), row('/w/acme-web', { isArchived: true })], '/w'],
+    ['a folder whose name only starts the same', [row('/w/acme')], null],
+    ['a longer name beside it', [row('/w/acme-web2')], null],
+    ['a project inside it', [row('/w/acme-web/projects/acme-api')], null],
+    ['another host', [row('/w/acme-web', { hostId: 'ssh:x' })], null],
+    ['no host', [row('/w/acme-web', { hostId: null })], null],
+    ['a relative path', [row('w/acme-web')], null],
+    ['a network path', [row('//w/acme-web')], null],
+    ['no path', [{ hostId: 'local' }], null],
+    // Orca opens no file in these two: with only them it would add a folder to the person's projects
+    ['an archived workspace', [row('/w/acme-web', { isArchived: true })], null],
+    ['a workspace being removed', [row('/w/acme-web', { removing: true })], null],
+    ['one being removed holds it too, so Orca opens nothing', [row('/w'), row('/w/acme-web', { removing: true })], null],
+    ['one being removed elsewhere', [row('/w/acme-web'), row('/x', { removing: true })], '/w/acme-web'],
+    ['no workspace', [], null],
+  ]
+  for (const [what, rows, held] of cases) {
+    it(`${what}: ${held}`, () => assert.equal(holder(rows, FILE), held))
+  }
 })

@@ -19,9 +19,26 @@ function loads(entry: string, seen = new Set<string>()): Set<string> {
   return seen
 }
 
-test('the panel loads no Node module: a page of Orca cannot', () => {
-  for (const entry of ['src/panel.ts']) {
+const PAGES = ['src/panel.ts', 'src/screen.ts']
+
+test('the panel and the screen load no Node module: a page of Orca cannot', () => {
+  for (const entry of PAGES) {
     const nodeOnes = [...loads(join(ROOT, entry))].filter((s) => s.startsWith('node:') || /^(fs|path|os|child_process)$/.test(s)).map((s) => s)
     assert.deepEqual(nodeOnes, [], `${entry} loads ${nodeOnes.join(', ')} (through ${[...loads(join(ROOT, entry))].filter((f) => f.endsWith('.ts')).map((f) => relative(ROOT, f)).join(', ')})`)
+  }
+})
+
+/** Code of a page that names what only Node has, outside comments of a line. */
+const NODE_GLOBAL = /\bBuffer\b|\bprocess\./
+const code = (src: string) => src.replace(/^\s*(\/\/|\*|\/\*).*$/gm, '')
+
+test('no module of a page names Buffer or process, which only Node has', () => {
+  assert.match(code('const n = Buffer.byteLength(x)'), NODE_GLOBAL)
+  assert.match(code('if (process.platform)'), NODE_GLOBAL)
+  assert.doesNotMatch(code('// a Buffer\n'), NODE_GLOBAL)
+  for (const entry of PAGES) {
+    for (const file of [...loads(join(ROOT, entry))].filter((f) => f.endsWith('.ts'))) {
+      assert.doesNotMatch(code(readFileSync(file, 'utf8')), NODE_GLOBAL, relative(ROOT, file))
+    }
   }
 })

@@ -12,8 +12,8 @@ export const MAX_BYTES = 262144
 const KEY_VALUE_RE = /^([a-z][a-z0-9-]{0,31}):(?: (.*))?$/
 
 export function parse(text: string): Parsed {
-  // Size check in bytes
-  if (Buffer.byteLength(text, 'utf8') > MAX_BYTES) {
+  // Size check in bytes, without Buffer: the screen, a page, reads its document with this too
+  if (new TextEncoder().encode(text).length > MAX_BYTES) {
     return { ok: false, reason: 'too large' }
   }
 

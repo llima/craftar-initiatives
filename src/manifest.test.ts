@@ -10,7 +10,7 @@ test('manifestVersion, id, name, version, license, execution, pluginApi, main', 
   assert.equal(manifest.manifestVersion, 2)
   assert.equal(manifest.id, 'craftar-initiatives')
   assert.equal(manifest.name, 'Craftar Initiatives')
-  assert.equal(manifest.version, '0.2.0')
+  assert.equal(manifest.version, '0.3.0')
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.execution, 'trusted-worker')
   assert.equal(manifest.pluginApi, 1)
@@ -50,24 +50,29 @@ test('contributes.panels deep equal one panel with the logo squares icon', () =>
   assert.equal(panel.ui, 'html')
 })
 
+test('contributes.customEditors deep equal the screen: initiative.md by its name, never by default', () => {
+  assert.deepEqual(manifest.contributes.customEditors, [
+    { id: 'screen', title: 'Craftar Initiatives', filenames: ['initiative.md'], priority: 'option', entry: 'src/screen.ts', frame: 'isolated' }
+  ])
+})
+
 test('contributes.commands deep equal the one command', () => {
   assert.deepEqual(manifest.contributes.commands, [
     { id: 'craftar-initiatives.open', title: 'Craftar Initiatives: open the panel' }
   ])
 })
 
-test('contributes has no keybindings, statusBarItems, events, hooks, customEditors, newFiles', () => {
+test('contributes has no keybindings, statusBarItems, events, hooks, newFiles', () => {
   assert.equal(manifest.contributes.keybindings, undefined)
   assert.equal(manifest.contributes.statusBarItems, undefined)
   assert.equal(manifest.contributes.events, undefined)
   assert.equal(manifest.contributes.hooks, undefined)
-  assert.equal(manifest.contributes.customEditors, undefined)
   assert.equal(manifest.contributes.newFiles, undefined)
 })
 
-test('contributes keys are exactly panels, commands, settings', () => {
+test('contributes keys are exactly panels, commands, customEditors, settings', () => {
   const keys = Object.keys(manifest.contributes).sort()
-  assert.deepEqual(keys, ['commands', 'panels', 'settings'])
+  assert.deepEqual(keys, ['commands', 'customEditors', 'panels', 'settings'])
 })
 
 test('contributes.settings deep equal the two settings', () => {
@@ -82,13 +87,19 @@ test('contributes.settings deep equal the two settings', () => {
     {
       key: 'refreshSeconds',
       title: 'Refresh interval (seconds)',
-      description: 'How often the panel reads the initiative files again while it is visible.',
+      description: 'How often the panel and the screen read the initiative files again while they are visible.',
       type: 'integer',
       default: 20,
       minimum: 10,
       maximum: 600
     }
   ])
+})
+
+const DESCRIPTION = "See an initiative's fronts, demands, plans, priority and backlog in a side panel and on a wide screen. Know before you install: on your press it may create a missing backlog/ folder, writes a new backlog item, and replaces priority.md."
+
+test('description is the one agreed, with the screen and both writes', () => {
+  assert.equal(manifest.description, DESCRIPTION)
 })
 
 test('description is at most 300 characters and contains backlog/, backlog and priority.md', () => {
@@ -98,10 +109,9 @@ test('description is at most 300 characters and contains backlog/, backlog and p
   assert.ok(manifest.description.includes('priority.md'), 'description should contain "priority.md"')
 })
 
-test('manifest.icon is assets/icon.png, cover and screenshots are undefined, the PNG exists and is 256x256', () => {
+test('manifest.icon is assets/icon.png, cover is undefined, the PNG exists and is 256x256', () => {
   assert.equal(manifest.icon, 'assets/icon.png')
   assert.equal(manifest.cover, undefined)
-  assert.equal(manifest.screenshots, undefined)
 
   // Read the PNG file and verify signature and dimensions
   const pngPath = join(ROOT, 'assets/icon.png')
@@ -141,4 +151,15 @@ test('assets/icon.svg exists and contains the logo colours', () => {
   }
   assert.equal(ds.length, 4, 'four logo coloured paths')
   assert.equal(ds.join(''), manifest.contributes.panels[0].icon.path)
+})
+
+test('four screenshots of 2560x1600, each there, with its alt text and caption, on acme data', () => {
+  const shots = manifest.screenshots as { path: string; alt: string; caption: string }[]
+  assert.deepEqual(shots.map((x) => x.path), ['1-board', '2-item', '3-priority-and-backlog', '4-panel'].map((n) => `assets/screenshots/${n}.png`))
+  for (const { path, alt, caption } of shots) {
+    const png = readFileSync(join(ROOT, path))
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [2560, 1600], path)
+    assert.match(alt, /made-up acme data/, path)
+    assert.ok(caption, path)
+  }
 })

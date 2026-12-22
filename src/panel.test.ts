@@ -17,7 +17,6 @@ function minimalView(overrides: Partial<PanelView> = {}): PanelView {
       title: 'Acme Billing',
       date: '2026-12-21',
       state: 'open',
-      body: '',
       stale: false,
       readOnly: false,
     },

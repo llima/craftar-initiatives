@@ -26,7 +26,6 @@ function minimalView(overrides: Partial<PanelView> = {}): PanelView {
       title: 'Acme Billing',
       date: '2026-12-21',
       state: 'open',
-      body: '',
       stale: false,
       readOnly: false,
     },
@@ -63,7 +62,6 @@ describe('escaping: XSS and special characters', () => {
         title: '<img src=x onerror=alert(1)>',
         date: '2026-12-21',
         state: 'open',
-        body: '',
         stale: false,
         readOnly: false,
       },
@@ -139,7 +137,6 @@ describe('matched front and parallel', () => {
             title: 'Front 1',
             state: 'running',
             work: ['acme-web'],
-            body: '',
             stale: false,
           },
           matched: true,
@@ -152,7 +149,6 @@ describe('matched front and parallel', () => {
             title: 'Front 2',
             state: 'running',
             work: ['acme-api'],
-            body: '',
             stale: false,
           },
           matched: false,
@@ -200,7 +196,6 @@ describe('writable notes and disabled state', () => {
         title: 'Acme Billing',
         date: '2026-12-21',
         state: 'open',
-        body: '',
         stale: true,
         readOnly: false,
       },
@@ -420,7 +415,6 @@ describe('paused and stale writable notes', () => {
         title: 'Acme Billing',
         date: '2026-12-21',
         state: 'paused',
-        body: '',
         stale: false,
         readOnly: false,
       },
@@ -448,7 +442,6 @@ describe('paused and stale writable notes', () => {
         title: 'Acme Billing',
         date: '2026-12-21',
         state: 'open',
-        body: '',
         stale: true,
         readOnly: false,
       },
@@ -477,7 +470,6 @@ describe('state value escaping', () => {
             title: 'Front 1',
             state: '<b>x</b>' as 'running', // simulating a bad state for XSS testing
             work: [],
-            body: '',
             stale: false,
           },
           matched: false,
@@ -517,5 +509,28 @@ describe('an unreadable priority row', () => {
     const html = viewHtml(okAnswer([minimalView({ priority: rows })]))
     assert.ok(html.includes('backlog/20261221090100-a3f9c2: may be behind something in demands/ that cannot be read'))
     assert.ok(html.includes('cannot be read: demands/3-report.md'))
+  })
+})
+
+describe('Open screen', () => {
+  const ID = '2026-12-21-acme-billing'
+  const at = (more: Partial<PanelView>): string =>
+    viewHtml({ state: 'ok', worktree: null, refreshSeconds: 20, views: [{
+      id: ID, ok: true,
+      initiative: { id: ID, schema: 1, title: 'Billing', date: '2026-12-21', state: 'open', stale: false, readOnly: false },
+      matchedFront: null, writable: true, priorityWritable: true, fronts: [], noFront: [], noDemand: [], backlog: [],
+      priority: [], unreadable: [], priorityText: null, ...more,
+    }] })
+  const BUTTON = `<button type="button" class="btn" data-screen="${ID}">Open screen</button>`
+  test('is in the head, which every tab shows, whatever the initiative takes', () => {
+    for (const writable of [true, 'paused', 'closing', 'newer schema'] as const) {
+      const html = at({ writable })
+      const head = html.slice(0, html.indexOf('<div class="pane'))
+      assert.ok(head.includes(BUTTON), String(writable))
+      assert.ok(head.includes(`id="screenMsg-${ID}" role="status"`), String(writable))
+    }
+  })
+  test('is not on an initiative that cannot be read', () => {
+    assert.ok(!at({ ok: false, initiative: undefined, writable: 'unreadable' }).includes('Open screen'))
   })
 })

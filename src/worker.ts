@@ -3,18 +3,20 @@
 import type { OrcaWorkerApi, Disposable } from 'orca/worker'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { basename, join } from 'node:path'
 import {
   findOrcaCli,
   makeCliRunner,
   readWorktrees,
   openOwnPanel,
+  openOwnScreen,
   ownPluginKey,
   type CliRunner,
   type RawWorktree,
 } from './orca-cli'
-import { readRoot, readFolder, plainChain, mayHoldAnItem, type Cache, type Folder } from './folder'
+import { readRoot, readFolder, plainChain, mayHoldAnItem, isRealFile, ENTITY_ID_RE, type Cache, type Folder } from './folder'
 import { buildViews, moveRef, type View, type Ref } from './view'
-import { mainCheckout, findRoot, workItem, focusFrom, type Focus } from './locate'
+import { mainCheckout, findRoot, workItem, focusFrom, holder, type Focus } from './locate'
 import { createBacklog, type Clock, realClock } from './backlog'
 import { replacePriority } from './priority'
 
@@ -51,40 +53,57 @@ function getClock(): Clock {
   return clockOverride ?? realClock
 }
 
-// PanelView is a View with dir removed and every entity's absent optional key removed,
-// plus priorityText: string | null
+// PanelView is a View with dir, every item's body and every absent optional key removed,
+// plus priorityText: string | null. A body is sent alone, when the screen asks for it.
 type PanelView = Omit<View, 'dir'> & { priorityText: string | null }
 
 /** Remove undefined keys from an object recursively, to produce clean JSON.
- *  Also removes the 'dir' key to ensure no absolute paths in answers. */
-function stripUndefinedAndDir<T>(obj: T): T {
+ *  Also removes 'dir', so no answer holds an absolute path, and 'body', which no page draws from a
+ *  read: Orca limits an answer's size. */
+function stripForPage<T>(obj: T): T {
   if (obj === null || typeof obj !== 'object') return obj
-  if (Array.isArray(obj)) return obj.map(stripUndefinedAndDir) as T
+  if (Array.isArray(obj)) return obj.map(stripForPage) as T
   const result: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(obj)) {
-    if (v !== undefined && k !== 'dir') {
-      result[k] = stripUndefinedAndDir(v)
+    if (v !== undefined && k !== 'dir' && k !== 'body') {
+      result[k] = stripForPage(v)
     }
   }
   return result as T
 }
 
-/** Convert a View to a PanelView (remove dir, strip undefined, add priorityText). */
+/** Convert a View to a PanelView (remove dir and bodies, strip undefined, add priorityText). */
 function toPanelView(view: View, priorityText: string | null): PanelView {
   const { dir, ...rest } = view
-  return stripUndefinedAndDir({ ...rest, priorityText })
+  return stripForPage({ ...rest, priorityText })
 }
 
 /** Ref pattern: ^(demands|backlog)/[a-z0-9][a-z0-9-]{0,63}$ */
 const REF_PATTERN = /^(demands|backlog)\/[a-z0-9][a-z0-9-]{0,63}$/
+
+/** What the screen may ask the text of: the initiative itself, or an item by its folder and id. */
+type TextRef = { folder: 'fronts' | 'demands' | 'plans' | 'backlog'; id: string } | 'initiative'
+
+function textRef(ref: unknown): TextRef | null {
+  if (typeof ref !== 'string') return null
+  if (ref === 'initiative') return ref
+  const at = ref.indexOf('/')
+  const folder = ref.slice(0, at)
+  const id = ref.slice(at + 1)
+  if (folder !== 'fronts' && folder !== 'demands' && folder !== 'plans' && folder !== 'backlog') return null
+  return ENTITY_ID_RE.test(id) ? { folder, id } : null
+}
 
 export default function activate(orca: OrcaWorkerApi): void {
   const disposables: Disposable[] = []
 
   // State in memory only
   const cache: Cache = new Map()
-  const known: Map<string, string> = new Map() // initiative id -> dir
+  let known: Map<string, string> = new Map() // initiative id -> dir, as the last read showed them
+  let readsStarted = 0
+  let lastShown = 0
   let writeLock = false
+  let opening = false
 
   // Settings
   let refreshSeconds = 20
@@ -119,10 +138,19 @@ export default function activate(orca: OrcaWorkerApi): void {
   // Handler: ini.read
   disposables.push(
     orca.panels.handle('ini.read', async () => {
+      const mine = ++readsStarted
       await loadSettings()
 
-      // Clear known on every read (forget shown ids)
-      known.clear()
+      /** What this read shows is what a press may name, unless a read started later has already ended. */
+      const show = (dirs: Map<string, string>): void => {
+        if (mine < lastShown) return
+        lastShown = mine
+        known = dirs
+      }
+      const none = (worktree: string | null, message: string) => {
+        show(new Map())
+        return { state: 'none', worktree, refreshSeconds, message }
+      }
 
       // 1. Read workspace context
       let ctx: { workspaceId?: unknown; branch?: string; displayName?: string } | null
@@ -133,10 +161,13 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
 
       if (ctx === null) {
-        return { state: 'none', worktree: null, refreshSeconds, message: 'No workspace in focus.' }
+        return none(null, 'No workspace in focus.')
       }
 
-      // 2. Read worktrees
+      const name = typeof ctx.displayName === 'string' ? ctx.displayName : null
+
+      // 2. Read worktrees. A failure forgets nothing: another page may still show what it read, and
+      // every press checks the folder again.
       let rows: RawWorktree[]
       try {
         rows = await readWorktrees(run)
@@ -147,24 +178,14 @@ export default function activate(orca: OrcaWorkerApi): void {
       // 3. Find focus
       const focus = focusFrom(rows, ctx.workspaceId, ctx.branch)
       if (focus === null) {
-        return {
-          state: 'none',
-          worktree: typeof ctx.displayName === 'string' ? ctx.displayName : null,
-          refreshSeconds,
-          message: 'This workspace is not a local folder.',
-        }
+        return none(name, 'This workspace is not a local folder.')
       }
 
       // 4. Find root
       const m = mainCheckout(focus.path)
       const root = findRoot(focus.path, m, getHome())
       if (root === null) {
-        return {
-          state: 'none',
-          worktree: typeof ctx.displayName === 'string' ? ctx.displayName : null,
-          refreshSeconds,
-          message: 'No initiative for this worktree. A coordinator opens one in docs/initiatives/.',
-        }
+        return none(name, 'No initiative for this worktree. A coordinator opens one in docs/initiatives/.')
       }
 
       // 5. Read folders and build views
@@ -173,18 +194,14 @@ export default function activate(orca: OrcaWorkerApi): void {
       const views = buildViews(folders, wi)
 
       if (views.length === 0) {
-        return {
-          state: 'none',
-          worktree: typeof ctx.displayName === 'string' ? ctx.displayName : null,
-          refreshSeconds,
-          message: 'No initiative for this worktree. A coordinator opens one in docs/initiatives/.',
-        }
+        return none(name, 'No initiative for this worktree. A coordinator opens one in docs/initiatives/.')
       }
 
-      // 6. Update known map and build panel views
+      // 6. Build the panel views, and remember what they show
+      const shownDirs = new Map<string, string>()
       const panelViews: PanelView[] = []
       for (const v of views) {
-        known.set(v.id, v.dir)
+        shownDirs.set(v.id, v.dir)
 
         // Get priorityText from the folder
         const folder = folders.find((f) => f.id === v.id)
@@ -193,12 +210,48 @@ export default function activate(orca: OrcaWorkerApi): void {
         panelViews.push(toPanelView(v, priorityText))
       }
 
+      show(shownDirs)
       return {
         state: 'ok',
-        worktree: typeof ctx.displayName === 'string' ? ctx.displayName : null,
+        worktree: name,
         refreshSeconds,
         views: panelViews,
       }
+    })
+  )
+
+  // Handler: ini.text, the text of one item the screen opened. It reads, and writes nothing.
+  disposables.push(
+    orca.panels.handle('ini.text', async (input) => {
+      const { initiative, ref } = (input ?? {}) as { initiative?: unknown; ref?: unknown }
+      const dir = typeof initiative === 'string' ? known.get(initiative) : undefined
+      if (dir === undefined) {
+        return { ok: false, message: 'This initiative is no longer shown. Read again.' }
+      }
+      const wanted = textRef(ref)
+      if (wanted === null) {
+        return { ok: false, message: 'This item is not shown here.' }
+      }
+      // The folder and those above it are still plain folders: a link is never read through
+      if (!plainChain(dir)) {
+        return { ok: false, message: 'The initiative folder is gone.' }
+      }
+
+      const folder = readFolder(dir, cache)
+      if (!folder.ok) {
+        return { ok: false, message: 'This initiative cannot be read right now.' }
+      }
+      const items: { id: string; body: string; stale: boolean }[] =
+        wanted === 'initiative' ? [folder.initiative] : folder[wanted.folder]
+      const item = wanted === 'initiative' ? items[0] : items.find((i) => i.id === wanted.id)
+      if (item) {
+        return { ok: true, text: item.body, stale: item.stale }
+      }
+      const places = wanted === 'initiative' ? [] : [`${wanted.folder}/`, `${wanted.folder}/${wanted.id}.md`]
+      if (folder.unreadable.some((u) => places.includes(u.file) && mayHoldAnItem(u))) {
+        return { ok: false, message: 'This item cannot be read right now.' }
+      }
+      return { ok: false, message: 'This item is no longer there.' }
     })
   )
 
@@ -362,6 +415,53 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
       }
     )
+  )
+
+  // Handler: ini.screen.open, the panel's Open screen. It asks Orca to show the initiative's own
+  // initiative.md in this plugin's editor, and writes nothing.
+  disposables.push(
+    orca.panels.handle('ini.screen.open', async (input) => {
+      const { initiative } = (input ?? {}) as { initiative?: unknown }
+      const dir = typeof initiative === 'string' ? known.get(initiative) : undefined
+      if (dir === undefined) {
+        return { ok: false, message: 'This initiative is no longer shown. Read again.' }
+      }
+      if (!plainChain(dir)) {
+        return { ok: false, message: 'The initiative folder is gone.' }
+      }
+      const file = join(dir, 'initiative.md')
+      if (!isRealFile(file).ok) {
+        return { ok: false, message: 'initiative.md cannot be read right now.' }
+      }
+      if (opening) {
+        return { ok: false, message: 'The screen is already opening.' }
+      }
+      opening = true
+      try {
+        let rows: RawWorktree[]
+        try {
+          rows = await readWorktrees(run)
+        } catch {
+          return { ok: false, message: 'Could not read the workspaces from Orca.' }
+        }
+        const at = holder(rows, file)
+        if (at === null) {
+          return { ok: false, message: 'No open workspace on this computer holds this initiative.' }
+        }
+        // Orca brings that workspace into focus, and the screen shows the initiatives of the one in focus
+        const root = findRoot(at, mainCheckout(at), getHome())
+        if (root === null || join(root, 'docs', 'initiatives', basename(dir)) !== dir) {
+          return { ok: false, message: 'Orca would open this file in a workspace that does not show this initiative. Open its own repository in Orca first.' }
+        }
+        await openOwnScreen(run, ownKey, file)
+        return { ok: true }
+      } catch {
+        // Orca's words may name the path
+        return { ok: false, message: 'Orca did not open the screen.' }
+      } finally {
+        opening = false
+      }
+    })
   )
 
   // Command: craftar-initiatives.open

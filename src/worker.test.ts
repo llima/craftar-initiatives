@@ -3,10 +3,11 @@ import { test, afterEach } from 'node:test'
 import { mockHost, mountWorker } from 'orca/testing'
 import type { JsonValue } from 'orca/host'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync, readFileSync, chmodSync, renameSync, symlinkSync, cpSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync, chmodSync, renameSync, symlinkSync, cpSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tempDir, removeTempDirs } from '../test-support/tmp'
 import { nonJsonPath } from '../test-support/orca-json'
+import { stubOrcaCli } from '../test-support/stub-orca-cli'
 import * as main from './worker'
 import type { CliRunner } from './orca-cli'
 import type { Clock } from './backlog'
@@ -1699,5 +1700,318 @@ test('a gone listed backlog item with another demand unreadable names demands/, 
   const rows = (readAnswer.views as { priority: { ref: string; kind: string; file?: string }[] }[])[0].priority
   const row = rows.find((r) => r.ref === 'backlog/20261221090100-a3f9c2')
   assert.deepEqual(row && { kind: row.kind, file: row.file }, { kind: 'unreadable', file: 'demands/' })
+  await w.deactivate()
+})
+
+// Reads whose `worktree ps` the test answers by hand, one resolver per read
+function heldReads(): { runner: CliRunner; held: ((v: unknown) => void)[]; waiting: (n: number) => Promise<void> } {
+  const held: ((v: unknown) => void)[] = []
+  const runner: CliRunner = () => new Promise((resolve) => held.push(resolve))
+  const waiting = async (n: number): Promise<void> => {
+    for (let i = 0; i < 1000 && held.length < n; i++) await new Promise((r) => setImmediate(r))
+    assert.equal(held.length, n, `${n} reads should be waiting on worktree ps`)
+  }
+  return { runner, held, waiting }
+}
+
+const ACME = '2026-12-21-acme-billing'
+const OTHER = '2026-12-20-acme-site'
+const GONE = 'This initiative is no longer shown. Read again.'
+
+/** A second root in the same home, holding one other initiative. */
+function writeOtherRoot(home: string): string {
+  const root = join(home, 'other')
+  mkdirSync(join(root, '.git'), { recursive: true })
+  const dir = join(root, 'docs/initiatives', OTHER)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'initiative.md'), '---\nschema: 1\nkind: initiative\ntitle: Site\ndate: 2026-12-20\nstate: open\n---\n')
+  return root
+}
+
+const rowAt = (path: string): unknown => ({
+  worktrees: [{ address: { worktree: 'wt-1' }, hostId: 'local', path, branch: 'refs/heads/feat/login-form' }],
+})
+
+test('ini.read sends no text of any item, and keeps a backlog item label', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const answer = (await w.request('ini.read', {})) as ReadAnswer
+  const json = JSON.stringify(answer)
+  for (const text of ['Initiative body text.', 'Front A body.', 'Demand 1 body.', 'Plan body.']) {
+    assert.ok(!json.includes(text), `ini.read should not send "${text}"`)
+  }
+  assert.ok(!json.includes('"body"'), 'no body key')
+  const view = answer.views![0] as { backlog: { label: string }[] }
+  assert.equal(view.backlog[0].label, 'Backlog body.')
+  await w.deactivate()
+})
+
+test('a press is accepted while the next read still runs', async () => {
+  const { root, home } = setupFixture()
+  const { runner, held, waiting } = heldReads()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  main.setCliRunnerForTests(runner)
+  const second = w.request('ini.read', {})
+  await waiting(1)
+  const saved = (await w.request('ini.backlog.add', { initiative: ACME, text: 'x' })) as WriteAnswer
+  assert.deepEqual([saved.ok, saved.message], [true, undefined])
+  held[0]({ worktrees: [] })
+  await second
+  await w.deactivate()
+})
+
+test('two reads at once: the later one wins, whichever answers last', async () => {
+  const { root, home } = setupFixture()
+  const other = writeOtherRoot(home)
+  const { runner, held, waiting } = heldReads()
+  main.setCliRunnerForTests(runner)
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const first = w.request('ini.read', {})
+  await waiting(1)
+  const second = w.request('ini.read', {})
+  await waiting(2)
+  held[1](rowAt(join(root, 'projects/acme-api')))
+  assert.equal(((await second) as ReadAnswer).state, 'ok')
+  held[0](rowAt(other))
+  assert.equal(((await first) as ReadAnswer).state, 'ok')
+  const late = (await w.request('ini.backlog.add', { initiative: OTHER, text: 'x' })) as WriteAnswer
+  assert.equal(late.message, GONE)
+  const saved = (await w.request('ini.backlog.add', { initiative: ACME, text: 'x' })) as WriteAnswer
+  assert.equal(saved.ok, true)
+  await w.deactivate()
+})
+
+test('two reads at once: what the first to end showed is accepted while the other waits', async () => {
+  const { root, home } = setupFixture()
+  const { runner, held, waiting } = heldReads()
+  main.setCliRunnerForTests(runner)
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const first = w.request('ini.read', {})
+  await waiting(1)
+  const second = w.request('ini.read', {})
+  await waiting(2)
+  held[0](rowAt(join(root, 'projects/acme-api')))
+  await first
+  const saved = (await w.request('ini.backlog.add', { initiative: ACME, text: 'x' })) as WriteAnswer
+  assert.equal(saved.ok, true)
+  held[1]({ worktrees: [] })
+  await second
+  await w.deactivate()
+})
+
+test('a failed read keeps what was shown; a read that finds none forgets it', async () => {
+  const { root, home } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  main.setCliRunnerForTests(async () => {
+    throw new Error('no')
+  })
+  assert.equal(((await w.request('ini.read', {})) as ReadAnswer).state, 'error')
+  const saved = (await w.request('ini.backlog.add', { initiative: ACME, text: 'x' })) as WriteAnswer
+  assert.equal(saved.ok, true)
+  main.setCliRunnerForTests(async () => ({ worktrees: [] }))
+  assert.equal(((await w.request('ini.read', {})) as ReadAnswer).state, 'none')
+  const after = (await w.request('ini.backlog.add', { initiative: ACME, text: 'x' })) as WriteAnswer
+  assert.equal(after.message, GONE)
+  await w.deactivate()
+})
+
+type TextAnswer = { ok: boolean; text?: string; stale?: boolean; message?: string }
+
+/** Every file under a folder with its bytes, to show that nothing was written. */
+function snapshot(dir: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (e.isFile()) out[join(e.parentPath, e.name)] = readFileSync(join(e.parentPath, e.name), 'utf8')
+  }
+  return out
+}
+
+test('ini.text answers the text of one item of each kind, and writes nothing', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const ask = async (ref: unknown, initiative = ACME) =>
+    (await w.request('ini.text', { initiative, ref } as Record<string, JsonValue>)) as TextAnswer
+  const before = snapshot(initDir)
+
+  assert.deepEqual(await ask('initiative'), { ok: false, message: GONE }, 'nothing was shown yet')
+  await w.request('ini.read', {})
+  const expected: [string, string][] = [
+    ['initiative', 'Initiative body text.'],
+    ['fronts/1-module-a', 'Front A body.'],
+    ['demands/1-invoice-export', 'Demand 1 body.'],
+    ['plans/2-login-form-1', 'Plan body.'],
+    ['backlog/20261221090100-a3f9c2', 'Backlog body.'],
+  ]
+  for (const [ref, text] of expected) {
+    const a = await ask(ref)
+    assert.deepEqual([a.ok, a.text?.trim(), a.stale], [true, text, false], ref)
+  }
+  for (const ref of ['../x', 'demands/../x', 'demands/1-invoice-export.md', 'priority', 'other/x', '', 5, null]) {
+    assert.deepEqual(await ask(ref), { ok: false, message: 'This item is not shown here.' }, String(ref))
+  }
+  assert.deepEqual(await ask('demands/9-none'), { ok: false, message: 'This item is no longer there.' })
+  assert.deepEqual(await ask('initiative', OTHER), { ok: false, message: GONE })
+  assert.deepEqual(snapshot(initDir), before)
+  await w.deactivate()
+})
+
+test('ini.text: a last good text is marked stale; an item never read well says it cannot be read', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  writeFileSync(join(initDir, 'demands/4-half.md'), '---\nkind: demand\n')
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  const ask = async (ref: string) => (await w.request('ini.text', { initiative: ACME, ref })) as TextAnswer
+  const CANNOT = { ok: false, message: 'This item cannot be read right now.' }
+
+  assert.deepEqual(await ask('demands/4-half'), CANNOT)
+  writeFileSync(join(initDir, 'demands/3-report.md'), '---\nkind: demand\n')
+  const stale = await ask('demands/3-report')
+  assert.deepEqual([stale.ok, stale.text?.trim(), stale.stale], [true, 'Demand 3 body.', true])
+
+  // A folder that is a link is not read, so nothing is known about what it holds
+  renameSync(join(initDir, 'plans'), join(home, 'plans-away'))
+  symlinkSync(join(home, 'plans-away'), join(initDir, 'plans'))
+  assert.deepEqual(await ask('plans/9-none'), CANNOT)
+  await w.deactivate()
+})
+
+test('ini.text refuses an initiative that cannot be read, and one that became a link', async () => {
+  const { root, home, initDir } = setupFixture()
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  // Never read well since the worker started: shown by its id alone
+  writeFileSync(join(initDir, 'initiative.md'), '---\nkind: initiative\n')
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  const ask = async (ref: string) => (await w.request('ini.text', { initiative: ACME, ref })) as TextAnswer
+
+  for (const ref of ['initiative', 'demands/3-report', 'demands/9-none']) {
+    assert.deepEqual(await ask(ref), { ok: false, message: 'This initiative cannot be read right now.' }, ref)
+  }
+  renameSync(initDir, join(home, 'away'))
+  symlinkSync(join(home, 'away'), initDir)
+  assert.deepEqual(await ask('initiative'), { ok: false, message: 'The initiative folder is gone.' })
+  await w.deactivate()
+})
+
+const rootRow = (root: string) => ({ address: { worktree: 'wt-0' }, hostId: 'local', path: root, branch: 'refs/heads/main' })
+const apiRow = (root: string) => ({
+  address: { worktree: 'wt-1' }, hostId: 'local', path: join(root, 'projects/acme-api'), branch: 'refs/heads/feat/login-form',
+})
+
+test('ini.screen.open runs one plugin open, through the allow list, and writes nothing', { skip: process.platform === 'win32' }, async () => {
+  const { root, home, initDir } = setupFixture()
+  const stub = stubOrcaCli({ ps: { id: 'x', ok: true, result: { worktrees: [rootRow(root), apiRow(root)] } } })
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1', 'acme-api', { orcaCli: stub.bin }) })
+  assert.equal(((await w.request('ini.read', {})) as ReadAnswer).state, 'ok')
+  const before = snapshot(initDir)
+  assert.deepEqual(await w.request('ini.screen.open', { initiative: ACME }), { ok: true })
+  assert.deepEqual(stub.calls(), [
+    'worktree ps --limit 500 --json',
+    'worktree ps --limit 500 --json',
+    `plugin open local.craftar-initiatives --editor ${join(initDir, 'initiative.md')} --json`,
+  ])
+  assert.deepEqual(snapshot(initDir), before)
+  await w.deactivate()
+})
+
+/** A worker that read the fixture, whose CLI the test then changes; `opens` counts its `plugin open`. */
+async function screenSetup() {
+  const { root, home, initDir } = setupFixture()
+  const state = { ps: async (): Promise<unknown> => ({ worktrees: [rootRow(root), apiRow(root)] }), open: async (): Promise<unknown> => ({}), opens: 0 }
+  main.setHomeForTests(home)
+  main.setCliRunnerForTests(async (args) => {
+    if (args[0] === 'worktree') return state.ps()
+    state.opens++
+    return state.open()
+  })
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  await w.request('ini.read', {})
+  const press = async (initiative: JsonValue = ACME) => (await w.request('ini.screen.open', { initiative })) as WriteAnswer
+  return { w, state, press, root, home, initDir }
+}
+
+test('ini.screen.open refuses with its reason, and never with a path', async () => {
+  const { w, state, press, root, home, initDir } = await screenSetup()
+  const refused = async (message: string, initiative?: JsonValue) => {
+    const opens = state.opens
+    assert.deepEqual(await press(initiative), { ok: false, message })
+    return state.opens - opens
+  }
+  assert.equal(await refused(GONE, OTHER), 0)
+  assert.equal(await refused(GONE, join(initDir, 'initiative.md')), 0)
+
+  const ps = state.ps
+  state.ps = async () => ({ worktrees: [apiRow(root)] })
+  assert.equal(await refused('No open workspace on this computer holds this initiative.'), 0)
+  state.ps = async () => { throw new Error(`no ${root}`) }
+  assert.equal(await refused('Could not read the workspaces from Orca.'), 0)
+  state.ps = ps
+
+  state.open = async () => { throw new Error(`no ${root}`) }
+  assert.equal(await refused('Orca did not open the screen.'), 1)
+  state.open = async () => ({})
+  assert.deepEqual(await press(), { ok: true }, 'a failed open leaves the next one free')
+
+  const file = join(initDir, 'initiative.md')
+  renameSync(file, join(home, 'away.md'))
+  assert.equal(await refused('initiative.md cannot be read right now.'), 0)
+  symlinkSync(join(home, 'away.md'), file)
+  assert.equal(await refused('initiative.md cannot be read right now.'), 0)
+
+  renameSync(initDir, join(home, 'away'))
+  symlinkSync(join(home, 'away'), initDir)
+  assert.equal(await refused('The initiative folder is gone.'), 0)
+  await w.deactivate()
+})
+
+test('ini.screen.open refuses when Orca would open the file in a workspace that shows other initiatives', async () => {
+  const { w, state, press, root, home } = await screenSetup()
+  const outer = { ...rootRow(home), path: join(root, '..') }
+  const WRONG = 'Orca would open this file in a workspace that does not show this initiative. Open its own repository in Orca first.'
+  state.ps = async () => ({ worktrees: [apiRow(root), outer] })
+  assert.deepEqual(await press(), { ok: false, message: WRONG })
+  assert.equal(state.opens, 0)
+  state.ps = async () => ({ worktrees: [outer, rootRow(root)] })
+  assert.deepEqual(await press(), { ok: true })
+  await w.deactivate()
+})
+
+test('ini.screen.open: one at a time', async () => {
+  const { w, state, press } = await screenSetup()
+  let end: (v: unknown) => void = () => {}
+  state.open = () => new Promise((r) => { end = r })
+  const first = press()
+  for (let i = 0; i < 1000 && state.opens === 0; i++) await new Promise((r) => setImmediate(r))
+  assert.deepEqual(await press(), { ok: false, message: 'The screen is already opening.' })
+  end({})
+  assert.deepEqual(await first, { ok: true })
+  assert.equal(state.opens, 1)
+  await w.deactivate()
+})
+
+test('ini.screen.open: an initiative that takes no write opens too', async () => {
+  const { w, press, initDir } = await screenSetup()
+  const file = join(initDir, 'initiative.md')
+  const text = readFileSync(file, 'utf8')
+  for (const changed of [text.replace('state: open', 'state: closing'), text.replace('schema: 1', 'schema: 9'), '---\nhalf']) {
+    writeFileSync(file, changed)
+    assert.deepEqual(await press(), { ok: true })
+  }
   await w.deactivate()
 })

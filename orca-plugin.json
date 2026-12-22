@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "craftar-initiatives",
   "name": "Craftar Initiatives",
-  "version": "0.2.0",
-  "description": "See the initiative of the worktree you are on: its fronts, demands, plans, backlog and priority. Know before you install: it may create a missing backlog/ folder, writes a new backlog item, and replaces priority.md.",
+  "version": "0.3.0",
+  "description": "See an initiative's fronts, demands, plans, priority and backlog in a side panel and on a wide screen. Know before you install: on your press it may create a missing backlog/ folder, writes a new backlog item, and replaces priority.md.",
   "icon": "assets/icon.png",
   "author": {
     "name": "Luiz Lima"
@@ -17,6 +17,28 @@
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "src/worker.ts",
+  "screenshots": [
+    {
+      "path": "assets/screenshots/1-board.png",
+      "alt": "The wide screen on made-up acme data: two fronts as cards with their demands and plans, and the priority and the backlog beside them",
+      "caption": "The whole initiative on one screen"
+    },
+    {
+      "path": "assets/screenshots/2-item.png",
+      "alt": "The drawer of a demand on made-up acme data: its state, front and link, and its text with a list, a table and code",
+      "caption": "Open any item to read what was asked"
+    },
+    {
+      "path": "assets/screenshots/3-priority-and-backlog.png",
+      "alt": "The priority with its move buttons on made-up acme data, above the backlog with a new item being typed",
+      "caption": "Change the order, and write down what comes next"
+    },
+    {
+      "path": "assets/screenshots/4-panel.png",
+      "alt": "The side panel on made-up acme data beside the dimmed screen: its three tabs, the Open screen button and the fronts",
+      "caption": "Follow it from the side panel, and open the screen when you need it"
+    }
+  ],
   "contributes": {
     "panels": [
       {
@@ -28,6 +50,18 @@
         },
         "entry": "src/panel.ts",
         "ui": "html"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "screen",
+        "title": "Craftar Initiatives",
+        "filenames": [
+          "initiative.md"
+        ],
+        "priority": "option",
+        "entry": "src/screen.ts",
+        "frame": "isolated"
       }
     ],
     "commands": [
@@ -47,7 +81,7 @@
       {
         "key": "refreshSeconds",
         "title": "Refresh interval (seconds)",
-        "description": "How often the panel reads the initiative files again while it is visible.",
+        "description": "How often the panel and the screen read the initiative files again while they are visible.",
         "type": "integer",
         "default": 20,
         "minimum": 10,
