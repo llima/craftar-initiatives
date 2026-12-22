@@ -302,7 +302,8 @@ describe('CSS rules', () => {
   })
 })
 
-const EXPECTED_LOGO = '<svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="10" fill="#0A0E13"/><rect x="20.696" y="7.124" width="22.62" height="22.62" rx="3.393" fill="#E7ECF1"/><rect x="7.124" y="34.268" width="22.62" height="22.62" rx="3.393" fill="#E9915A"/><rect x="34.268" y="34.268" width="22.62" height="22.62" rx="3.393" fill="#7FB4D6"/></svg>'
+// The store icon's markup (the logo's squares as list bullets with three grey lines, on the dark tile)
+const EXPECTED_LOGO = '<svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="10" fill="#0A0E13"/><g transform="translate(4.48 4.48) scale(2.29)"><path d="M2.2 2h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2z" fill="#E7ECF1"/><path d="M2.2 9h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2z" fill="#E9915A"/><path d="M2.2 16h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1 -1.2 1.2h-3.6a1.2 1.2 0 0 1 -1.2 -1.2v-3.6a1.2 1.2 0 0 1 1.2 -1.2z" fill="#7FB4D6"/><path d="M11 4h11a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1zM11 11h11a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1zM11 18h7a1 1 0 0 1 1 1a1 1 0 0 1 -1 1h-7a1 1 0 0 1 -1 -1a1 1 0 0 1 1 -1z" fill="#8A96A3"/></g></svg>'
 
 describe('shell and header', () => {
   test('shell has Craftar Initiatives header and Read again button', () => {
@@ -329,9 +330,11 @@ describe('shell and header', () => {
     const whiteMatches = shell.match(/fill="#E7ECF1"/g)
     const orangeMatches = shell.match(/fill="#E9915A"/g)
     const blueMatches = shell.match(/fill="#7FB4D6"/g)
+    const greyMatches = shell.match(/fill="#8A96A3"/g)
     assert.equal(whiteMatches?.length, 1, 'white colour appears once')
     assert.equal(orangeMatches?.length, 1, 'orange colour appears once')
     assert.equal(blueMatches?.length, 1, 'blue colour appears once')
+    assert.equal(greyMatches?.length, 1, 'grey colour appears once')
   })
 
   test('shell with null worktree still contains the logo', () => {
@@ -347,6 +350,21 @@ describe('shell and header', () => {
     assert.ok(logoRule.includes('width: 20px'), 'logo rule has width: 20px')
     assert.ok(logoRule.includes('height: 20px'), 'logo rule has height: 20px')
     assert.ok(logoRule.includes('flex: none'), 'logo rule has flex: none')
+  })
+
+  test('LOGO_ICON holds the same shapes as assets/icon.svg', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const ROOT = join(import.meta.dirname, '..')
+    const svgFile = readFileSync(join(ROOT, 'assets/icon.svg'), 'utf8')
+
+    // Collect in document order: every <rect .../>, every <g transform="..."> opening, every <path d="..." fill="..."/>
+    const shapeRe = /<rect\b[^>]*\/>|<g\s+transform="[^"]*">|<path\s+d="[^"]*"\s+fill="[^"]*"\/>/g
+
+    const fromFile = svgFile.match(shapeRe) ?? []
+    const fromLogo = LOGO_ICON.match(shapeRe) ?? []
+
+    assert.deepEqual(fromLogo, fromFile, 'the header and store icon cannot drift apart')
   })
 })
 
