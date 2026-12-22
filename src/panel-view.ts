@@ -93,7 +93,7 @@ function stateClass(state: string): string {
 }
 
 function mark(state: string): string {
-  const path = MARKS[state] ?? MARKS.queued
+  const path = Object.hasOwn(MARKS, state) ? MARKS[state] : MARKS.queued
   return `<svg class="mk${stateClass(state)}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`
 }
 

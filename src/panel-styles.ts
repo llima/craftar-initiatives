@@ -509,6 +509,7 @@ em {
   margin-top: 8px;
   font-size: 12px;
 }
+/* Narrower than Craftar Graph's, so that the count of new items fits at 220 px. */
 @media (max-width: 259px) {
   .vtabs button {
     padding: 4px 7px;

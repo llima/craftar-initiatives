@@ -315,7 +315,7 @@ describe('CSS rules', () => {
     return lines.slice(start + 1, end).map((l) => l.trim()).join(' ')
   }
 
-  test('the panel keeps the padding of Craftar Graph, narrow', () => {
+  test('the panel keeps the padding of Craftar Graph, narrow, with a top inset of its own', () => {
     assert.match(rule(baseCss, 'header'), /(^| )padding: 10px 12px;/)
     const content = rule(baseCss, '.content')
     assert.match(content, /(^| )padding: 10px 2px 24px 12px;/)
