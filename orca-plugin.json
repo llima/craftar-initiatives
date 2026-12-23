@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "craftar-initiatives",
   "name": "Craftar Initiatives",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "See an initiative's fronts, demands, plans, priority and backlog in a side panel and on a wide screen. Know before you install: on your press it may create a missing backlog/ folder, writes a new backlog item, and replaces priority.md.",
   "icon": "assets/icon.png",
   "author": {
