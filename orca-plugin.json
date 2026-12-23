@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "craftar-initiatives",
   "name": "Craftar Initiatives",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "See an initiative's fronts, demands, plans, priority and backlog in a side panel and on a wide screen. Know before you install: on your press it may create a missing backlog/ folder, writes a new backlog item, and replaces priority.md.",
   "icon": "assets/icon.png",
   "author": {
@@ -17,10 +17,14 @@
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "src/worker.ts",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Craftar Initiatives beside its wide screen on made-up acme data: fronts as cards with their demands and plans, and the priority and the backlog"
+  },
   "screenshots": [
     {
       "path": "assets/screenshots/1-board.png",
-      "alt": "The wide screen on made-up acme data: two fronts as cards with their demands and plans, and the priority and the backlog beside them",
+      "alt": "The wide screen on made-up acme data: six fronts as cards with their demands and plans, and the priority and the backlog beside them",
       "caption": "The whole initiative on one screen"
     },
     {

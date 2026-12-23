@@ -10,7 +10,7 @@ test('manifestVersion, id, name, version, license, execution, pluginApi, main', 
   assert.equal(manifest.manifestVersion, 2)
   assert.equal(manifest.id, 'craftar-initiatives')
   assert.equal(manifest.name, 'Craftar Initiatives')
-  assert.equal(manifest.version, '0.3.1')
+  assert.equal(manifest.version, '0.3.2')
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.execution, 'trusted-worker')
   assert.equal(manifest.pluginApi, 1)
@@ -109,9 +109,8 @@ test('description is at most 300 characters and contains backlog/, backlog and p
   assert.ok(manifest.description.includes('priority.md'), 'description should contain "priority.md"')
 })
 
-test('manifest.icon is assets/icon.png, cover is undefined, the PNG exists and is 256x256', () => {
+test('manifest.icon is assets/icon.png, the PNG exists and is 256x256', () => {
   assert.equal(manifest.icon, 'assets/icon.png')
-  assert.equal(manifest.cover, undefined)
 
   // Read the PNG file and verify signature and dimensions
   const pngPath = join(ROOT, 'assets/icon.png')
@@ -151,6 +150,16 @@ test('assets/icon.svg exists and contains the logo colours', () => {
   }
   assert.equal(ds.length, 4, 'four logo coloured paths')
   assert.equal(ds.join(''), manifest.contributes.panels[0].icon.path)
+})
+
+test('the cover is a PNG of 3200x2000 within the 1024 KB Orca takes, with its alt text, on acme data', () => {
+  assert.equal(manifest.cover?.path, 'assets/cover.png')
+  assert.match(manifest.cover.alt, /made-up acme data/)
+  assert.ok(manifest.cover.alt.length <= 160, `alt is ${manifest.cover.alt.length} characters, expected at most 160`)
+  const png = readFileSync(join(ROOT, manifest.cover.path))
+  assert.equal(png.subarray(1, 4).toString('latin1'), 'PNG')
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [3200, 2000])
+  assert.ok(png.length <= 1024 * 1024, `the cover is ${png.length} bytes`)
 })
 
 test('four screenshots of 2560x1600, each there, with its alt text and caption, on acme data', () => {
