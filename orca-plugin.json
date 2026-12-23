@@ -17,6 +17,10 @@
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "src/worker.ts",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Craftar Initiatives beside its wide screen on made-up acme data: fronts as cards with their demands and plans, and the priority and the backlog"
+  },
   "screenshots": [
     {
       "path": "assets/screenshots/1-board.png",

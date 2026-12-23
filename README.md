@@ -2,6 +2,8 @@
 
 See the initiative of the worktree you are on, in a side panel and on a wide screen: its fronts, demands, plans, priority and backlog.
 
+![Craftar Initiatives beside its wide screen](assets/cover.png)
+
 **Warning**: approving this plugin gives its worker the full rights of a Node process run as you (the `trusted-worker` profile). It writes exactly two kinds of file, only on your press: a new backlog item (`backlog/<id>.md`, never overwriting anything) and the initiative's `priority.md` (replaced only when it did not change since the page showed it). It may create a missing `backlog/` folder (one folder, never recursive). It asks for no write capability, so Orca's approval screen does not show these writes. It runs one read only Orca CLI command (`worktree ps`) to find the folder of the workspace in focus and, for Open screen, the open workspace that holds the file, and two that only change what Orca shows (`plugin open` of its own panel, and of its screen over the initiative's `initiative.md`, which it never edits).
 
 ## Install
@@ -149,7 +151,7 @@ orca-ide plugin types .
 ./node_modules/.bin/tsc -p .
 ```
 
-The four screenshots in `assets/screenshots/` are the plugin's own pages in a headless browser, loaded as Orca loads them, with its own worker over a temporary folder of made-up `acme` data, never from anybody's Orca. The fourth sets the panel beside the dimmed screen in a plain page. Draw them again when the screen or the panel changes.
+The four screenshots in `assets/screenshots/` are the plugin's own pages in a headless browser, loaded as Orca loads them, with its own worker over a temporary folder of made-up `acme` data, never from anybody's Orca. The fourth sets the panel beside the dimmed screen in a plain page. The cover, `assets/cover.png`, sets the name, one sentence and four labels beside a cut of the screen, drawn the same way. Draw them again when the screen or the panel changes.
 
 ## License
 
