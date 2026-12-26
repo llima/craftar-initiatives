@@ -142,6 +142,13 @@ export function isTimestamp(v: Value | undefined): v is string {
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v)
 }
 
+/** The moment a timestamp names, or null: a day that does not exist would otherwise become another one. */
+export function momentOf(v: Value | undefined): Date | null {
+  if (!isTimestamp(v)) return null
+  const at = new Date(v)
+  return !Number.isNaN(at.getTime()) && at.toISOString() === v.replace('Z', '.000Z') ? at : null
+}
+
 export function isDate(v: Value | undefined): v is string {
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 }

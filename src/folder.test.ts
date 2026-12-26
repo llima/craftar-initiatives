@@ -1106,3 +1106,52 @@ describe('the README example of an initiative folder', () => {
     assert.ok(fronts[0].work.length > 0, 'the example shows the form that marks a worktree')
   })
 })
+
+describe('the keys of a wait and of a delivery', () => {
+  /** A folder with one front, one demand and one plan, each with these lines added to its keys. */
+  function read(lines: string) {
+    const dir = join(tempDir(), 'docs/initiatives/2026-12-21-acme-billing')
+    const file = (path: string, keys: string) => {
+      mkdirSync(dirname(join(dir, path)), { recursive: true })
+      writeFileSync(join(dir, path), `---\n${keys}\n---\n`)
+    }
+    file('initiative.md', 'schema: 1\nkind: initiative\ntitle: Acme\ndate: 2026-12-21\nstate: open')
+    file('fronts/1-api.md', `kind: front\ntitle: API\nstate: waiting\n${lines}`)
+    file('demands/1-login.md', `kind: demand\ntitle: Login\nfront: 1-api\nstate: running\n${lines}`)
+    file('plans/1-login-1.md', `kind: plan\ntitle: Form\ndemand: 1-login\nstate: draft\n${lines}`)
+    const folder = readFolder(dir, new Map())
+    assert.ok(folder.ok)
+    assert.deepEqual(folder.unreadable, [])
+    return [folder.fronts[0], folder.demands[0], folder.plans[0]].map((x) => {
+      const { waitsOn, waitsSince, delivered } = x as { waitsOn?: string; waitsSince?: string; delivered?: string }
+      const own = ['waitsOn', 'waitsSince', 'delivered'].filter((k) => k in x)
+      return { own, waitsOn, waitsSince, delivered }
+    })
+  }
+  const none = { own: [], waitsOn: undefined, waitsSince: undefined, delivered: undefined }
+
+  it('are kept in a front, a demand and a plan, delivered in the last two only', () => {
+    const wait = { waitsOn: 'user', waitsSince: '2026-12-26T17:20:00Z' }
+    const both = { own: ['waitsOn', 'waitsSince', 'delivered'], ...wait, delivered: 'https://github.com/acme/acme-api/pull/12' }
+    assert.deepEqual(
+      read('waits-on: user\nwaits-since: 2026-12-26T17:20:00Z\ndelivered: https://github.com/acme/acme-api/pull/12'),
+      [{ own: ['waitsOn', 'waitsSince'], ...wait, delivered: undefined }, both, both])
+  })
+
+  it('are absent, not empty, in a file that has none', () => assert.deepEqual(read(''), [none, none, none]))
+
+  it('a value of another shape is left out and makes no file unreadable', () => {
+    assert.deepEqual(read('waits-on: ["user"]\nwaits-since: 2026-12-26T17:20:00Z\ndelivered: ["x"]'), [none, none, none])
+    assert.deepEqual(read('waits-on: "  "\ndelivered:'), [none, none, none])
+    assert.deepEqual(read('waits-since: 2026-12-26T17:20:00Z'), [none, none, none], 'a time with no wait')
+    for (const time of ['soon', '2026-02-31T00:00:00Z', '["2026-12-26T17:20:00Z"]']) {
+      for (const x of read(`waits-on: CI\nwaits-since: ${time}`)) assert.deepEqual(x.own, ['waitsOn'], time)
+    }
+  })
+
+  it('are kept whole, whatever their length, a branch as well as a link', () => {
+    const id = `fronts/${'a'.repeat(64)}`
+    for (const x of read(`waits-on: ${id}`)) assert.equal(x.waitsOn, id)
+    assert.equal(read('delivered: " projects/acme-api feat/login "')[1].delivered, 'projects/acme-api feat/login')
+  })
+})

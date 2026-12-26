@@ -4,6 +4,7 @@ import {
   parse,
   isInteger,
   isTimestamp,
+  momentOf,
   isDate,
   needsJson,
   writeValue,
@@ -398,4 +399,11 @@ test('a long run of spaces is read in little time, and trimmed at both ends only
   assert.ok(inside.ok && before.ok)
   assert.equal(inside.keys.get('a'), `x${run}y`)
   assert.equal(before.keys.get('a'), 'y')
+})
+
+test('momentOf gives a moment only for a time that exists', () => {
+  assert.equal(momentOf('2026-12-26T17:20:00Z')?.getTime(), Date.UTC(2026, 11, 26, 17, 20))
+  for (const bad of ['2026-02-31T00:00:00Z', '2026-13-01T00:00:00Z', '2026-12-26T24:00:00Z', '2026-12-26', 'soon', '', ['2026-12-26T17:20:00Z'], undefined]) {
+    assert.equal(momentOf(bad), null, String(bad))
+  }
 })

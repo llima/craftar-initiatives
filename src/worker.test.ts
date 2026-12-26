@@ -11,6 +11,7 @@ import { stubOrcaCli } from '../test-support/stub-orca-cli'
 import * as main from './worker'
 import type { CliRunner } from './orca-cli'
 import type { Clock } from './backlog'
+import type { PanelView } from './panel-view'
 
 afterEach(async () => {
   main.setCliRunnerForTests(null)
@@ -2014,4 +2015,24 @@ test('ini.screen.open: an initiative that takes no write opens too', async () =>
     assert.deepEqual(await press(), { ok: true })
   }
   await w.deactivate()
+})
+
+test('ini.read carries on whom an item waits, since when, and what is delivered', async () => {
+  const { root, home, initDir: dir } = setupFixture()
+  const keys = 'waits-on: user\nwaits-since: 2026-12-26T17:20:00Z\n'
+  const add = (file: string, lines: string) => {
+    const path = join(dir, file)
+    writeFileSync(path, readFileSync(path, 'utf8').replace(/\nstate: /, `\n${lines}state: `))
+  }
+  add('fronts/2-module-b.md', keys)
+  add('demands/2-login-form.md', `${keys}delivered: https://github.com/acme/acme-api/pull/12\n`)
+  main.setCliRunnerForTests(mockCliRunner(root))
+  main.setHomeForTests(home)
+  const w = await mountWorker(main, { host: mockHostWithContext('wt-1') })
+  const answer = (await w.request('ini.read', {})) as ReadAnswer
+  const { fronts } = answer.views![0] as PanelView
+  const { waitsOn, waitsSince } = fronts.find((f) => f.front.id === '2-module-b')!.front
+  assert.deepEqual([waitsOn, waitsSince], ['user', '2026-12-26T17:20:00Z'])
+  const login = fronts.flatMap((f) => f.demands).find((d) => d.demand.id === '2-login-form')!.demand
+  assert.deepEqual([login.waitsOn, login.waitsSince, login.delivered], ['user', '2026-12-26T17:20:00Z', 'https://github.com/acme/acme-api/pull/12'])
 })
