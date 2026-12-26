@@ -34,7 +34,7 @@ export function sinceText(at: string | undefined, now = new Date()): string {
 
 function named(fronts: Fronts, on: string): string {
   if (on === 'user') return 'you'
-  const id = FRONT_REF.exec(on)?.[1]
+  const id = on.match(FRONT_REF)?.[1]
   if (id !== undefined) return fronts.find((f) => f.front.id === id)?.front.title ?? id
   const letters = [...on]
   return letters.length > NAME_MAX ? `${letters.slice(0, NAME_MAX - 1).join('')}\u2026` : on

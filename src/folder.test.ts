@@ -1144,7 +1144,7 @@ describe('the keys of a wait and of a delivery', () => {
     assert.deepEqual(read('waits-on: ["user"]\nwaits-since: 2026-12-26T17:20:00Z\ndelivered: ["x"]'), [none, none, none])
     assert.deepEqual(read('waits-on: "  "\ndelivered:'), [none, none, none])
     assert.deepEqual(read('waits-since: 2026-12-26T17:20:00Z'), [none, none, none], 'a time with no wait')
-    for (const time of ['soon', '2026-02-31T00:00:00Z', '["2026-12-26T17:20:00Z"]']) {
+    for (const time of ['soon', '2026-02-31T00:00:00Z', '2026-13-01T00:00:00Z', '["2026-12-26T17:20:00Z"]']) {
       for (const x of read(`waits-on: CI\nwaits-since: ${time}`)) assert.deepEqual(x.own, ['waitsOn'], time)
     }
   })
