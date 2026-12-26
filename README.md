@@ -109,7 +109,7 @@ Three tabs: Fronts, Priority and Backlog.
 
 A progress counts done and total demands; dropped demands are left out of both. What is delivered and not done yet is counted apart: `1 of 4 done, 2 delivered`.
 
-What waits says for whom and, when its file has it, since when. It is orange when it waits for you, or when a waiting front does not say for whom, and grey when it waits for another front or a third party. A running demand or plan of a front that waits is shown as waiting with it.
+A wait says for whom and since when, as far as its file does. It is orange when it waits for you, or when a waiting front does not say for whom, and grey when it waits for another front or a third party. A running demand or plan of a front that waits is shown as waiting with it.
 
 What is open and what is typed stay in the page's memory only: a reload clears them.
 

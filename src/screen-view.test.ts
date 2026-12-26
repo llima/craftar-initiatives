@@ -53,7 +53,7 @@ describe('chosen: what the screen shows', () => {
 
 const demand = (id: string, title: string, state: 'queued' | 'running' | 'done' = 'queued') =>
   ({ demand: { id, title, front: '', state, stale: false }, plans: [] as PanelView['noDemand'] })
-const front = (id: string, title: string, state: 'running' | 'done', demands: ReturnType<typeof demand>[] = []) =>
+const front = (id: string, title: string, state: 'running' | 'waiting' | 'done', demands: ReturnType<typeof demand>[] = []) =>
   ({ front: { id, title, state, work: [], stale: false }, matched: false, parallel: false, demands })
 const X = '<b>x"</b>'
 const full = view(A, X, {
