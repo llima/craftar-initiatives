@@ -105,8 +105,8 @@ function mark(state: string): string {
   return `<svg class="mk${stateClass(state)}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`
 }
 
-export function chip(state: string, mark = state): string {
-  return `<span class="chip${stateClass(mark)}">${esc(state)}</span>`
+export function chip(state: string, look = state): string {
+  return `<span class="chip${stateClass(look)}">${esc(state)}</span>`
 }
 
 // Icon paths for move buttons

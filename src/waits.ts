@@ -1,7 +1,7 @@
 // What a wait and a delivery look like (Spec 66, section 5.5): pure functions the panel and the screen share.
 // No file access, no HTML: whoever draws these texts escapes them. No em dash or en dash anywhere.
 import type { WaitKeys } from './folder'
-import { momentOf } from './grammar'
+import { ENTITY_ID_RE, momentOf } from './grammar'
 
 type FrontFacts = WaitKeys & { id: string; title: string; state: string }
 export type Fronts = readonly { front: FrontFacts }[]
@@ -18,8 +18,7 @@ export type Wait = {
 export const WITH_FRONT = 'with its front'
 
 const NAME_MAX = 60
-// The contract's id. src/folder.ts has it too, but loads node:fs, which no page may
-const FRONT_REF = /^fronts\/([a-z0-9][a-z0-9-]{0,63})$/
+const FRONTS = 'fronts/'
 const FINISHED = new Set(['done', 'dropped'])
 
 /** The time when it is today, else the day, both local. */
@@ -34,8 +33,8 @@ export function sinceText(at: string | undefined, now = new Date()): string {
 
 function named(fronts: Fronts, on: string): string {
   if (on === 'user') return 'you'
-  const id = on.match(FRONT_REF)?.[1]
-  if (id !== undefined) return fronts.find((f) => f.front.id === id)?.front.title ?? id
+  const id = on.startsWith(FRONTS) ? on.slice(FRONTS.length) : ''
+  if (ENTITY_ID_RE.test(id)) return fronts.find((f) => f.front.id === id)?.front.title ?? id
   const letters = [...on]
   return letters.length > NAME_MAX ? `${letters.slice(0, NAME_MAX - 1).join('')}\u2026` : on
 }

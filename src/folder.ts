@@ -1,13 +1,12 @@
 // Read initiative folders with the last good read cache (Spec 66, sections 4, 5.2, 5.3, 11).
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, basename, dirname, sep } from 'node:path'
-import { parse, isInteger, isTimestamp, isDate, momentOf, MAX_BYTES, type Value } from './grammar'
+import { parse, isInteger, isTimestamp, isDate, momentOf, ENTITY_ID_RE, MAX_BYTES, type Value } from './grammar'
 
 // Patterns
 /** An initiative folder's name, unanchored, for a pattern of a whole path. */
 export const INITIATIVE_FOLDER = '\\d{4}-\\d{2}-\\d{2}-[a-z0-9][a-z0-9-]{0,63}'
 const INITIATIVE_FOLDER_RE = new RegExp(`^${INITIATIVE_FOLDER}$`)
-export const ENTITY_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 const PRIORITY_REF_RE = /^- (demands|backlog)\/([a-z0-9][a-z0-9-]{0,63})$/
 
 // Cache: keyed by absolute file path, value is the entity

@@ -142,6 +142,9 @@ export function isTimestamp(v: Value | undefined): v is string {
   return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v)
 }
 
+/** The id of a front, a demand or a plan, which is its file's name. */
+export const ENTITY_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
+
 /** The moment a timestamp names, or null: a day that does not exist would otherwise become another one. */
 export function momentOf(v: Value | undefined): Date | null {
   if (!isTimestamp(v)) return null

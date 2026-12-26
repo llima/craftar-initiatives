@@ -89,7 +89,7 @@ state: draft
 - `proof` is needed in a demand or a plan that is `done` or `dropped`: a link, a commit, or why it was dropped.
 - `work` is what marks a front `This worktree`: a list of `"<repository> <branch>"`, the repository's folder relative to the one that holds `docs/`, or `.` for that one itself.
 - `waits-on` is on whom a front that is `waiting` waits, or a demand or a plan that is not finished: `user` (you), `fronts/<id>`, or a third party's name such as `CI`.
-- `waits-since` is when that wait began, as `2026-12-21T17:20:00Z`.
+- `waits-since` is when that wait began, as `2026-12-21T17:20:00Z`; it needs `waits-on`.
 - `delivered` is the pull request, or where the work stands, once it is ready and only waits to be merged. Remove it when the item is `done` and has its `proof`.
 - `date` is the date in the folder's name.
 - Write a value in double quotes when it holds `: ` or ` #`, or starts with a sign such as `[`, `{` or `"`.

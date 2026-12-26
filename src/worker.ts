@@ -14,7 +14,8 @@ import {
   type CliRunner,
   type RawWorktree,
 } from './orca-cli'
-import { readRoot, readFolder, plainChain, mayHoldAnItem, isRealFile, ENTITY_ID_RE, type Cache, type Folder } from './folder'
+import { readRoot, readFolder, plainChain, mayHoldAnItem, isRealFile, type Cache, type Folder } from './folder'
+import { ENTITY_ID_RE } from './grammar'
 import { buildViews, moveRef, type View, type Ref } from './view'
 import { mainCheckout, findRoot, workItem, focusFrom, holder, type Focus } from './locate'
 import { createBacklog, type Clock, realClock } from './backlog'
