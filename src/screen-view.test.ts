@@ -150,3 +150,53 @@ describe('drawerHead: what is known of the open item', () => {
     assert.ok(!/<b>|<a[ >]/.test(head))
   })
 })
+
+describe('drawerHead: on whom an item waits, and what is delivered', () => {
+  const at = new Date()
+  at.setHours(14, 20, 0, 0)
+  const waitsSince = at.toISOString().replace(/\.\d+Z$/, 'Z')
+  const PR = 'https://github.com/acme/acme-api/pull/12'
+  const forYou = { waitsOn: 'user', waitsSince }
+  const v = view(A, 'Billing', {
+    fronts: [
+      { ...front('1-api', 'API', 'running'), demands: [
+        { demand: { id: '1-login', title: 'Login', front: '1-api', state: 'running', delivered: PR, stale: false, ...forYou },
+          plans: [{ id: '1-login-1', title: 'Form', demand: '1-login', state: 'draft', stale: false, ...forYou }] },
+        { demand: { id: '2-export', title: 'Export', front: '1-api', state: 'done', proof: PR, delivered: PR, stale: false, ...forYou }, plans: [] },
+        { demand: { id: '3-hook', title: 'Hook', front: '1-api', state: 'running', delivered: X, waitsOn: X, stale: false }, plans: [] },
+        { demand: { id: '4-import', title: 'Import', front: '1-api', state: 'running', delivered: 'projects/acme-api feat/import', stale: false }, plans: [] },
+      ] },
+      { ...front('2-store', 'Store', 'waiting'), front: { id: '2-store', title: 'Store', state: 'waiting', work: ['. feat/store'], waitsOn: 'fronts/1-api', stale: false },
+        demands: [{ demand: { id: '5-v2', title: 'Version 2', front: '2-store', state: 'running', stale: false },
+          plans: [{ id: '5-v2-1', title: 'Texts', demand: '5-v2', state: 'running', stale: false }] }] },
+    ],
+    noFront: [{ demand: { id: '6-loose', title: 'Loose', front: '9-none', state: 'queued', stale: false, waitsOn: 'CI' }, plans: [] }],
+    noDemand: [{ id: '9-a', title: 'Alone', demand: '9-gone', state: 'running', delivered: PR, stale: false }],
+  })
+  const read = (ref: string) => {
+    const head = drawerHead(v, ref)!
+    return [head.match(/<span class="chip([^"]*)">([^<]*)</)!.slice(1).join(' ').trim(), ...[...head.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map((m) => `${m[1]}: ${m[2]}`)]
+  }
+  it('says it of a front, a demand and a plan, with the word and the colour of their row', () => {
+    assert.deepEqual(read('fronts/2-store'), ['elsewhere waiting', 'Work: . feat/store', 'Waits: for API'])
+    assert.deepEqual(read('demands/1-login'), ['waiting waiting', 'Front: API', 'Waits: for you since 14:20', `Delivered: ${PR}`])
+    assert.deepEqual(read('plans/1-login-1'), ['waiting waiting', 'Demand: Login', 'Waits: for you since 14:20'])
+  })
+  it('says a running demand and its plan wait with their front', () => {
+    assert.deepEqual(read('demands/5-v2'), ['elsewhere waiting', 'Front: Store', 'Waits: with its front'])
+    assert.deepEqual(read('plans/5-v2-1'), ['elsewhere waiting', 'Demand: Version 2', 'Waits: with its front'])
+  })
+  it('finds an item with no front or no demand', () => {
+    assert.deepEqual(read('demands/6-loose'), ['elsewhere waiting', 'Front: 9-none', 'Waits: for CI'])
+    assert.deepEqual(read('plans/9-a'), ['running running', 'Demand: 9-gone', `Delivered: ${PR}`])
+  })
+  it('says what is delivered with no wait, and nothing of the old keys of one done', () => {
+    assert.deepEqual(read('demands/4-import'), ['running running', 'Front: API', 'Delivered: projects/acme-api feat/import'])
+    assert.deepEqual(read('demands/2-export'), ['done done', 'Front: API', `Proof: ${PR}`])
+  })
+  it('escapes both, with no link to press', () => {
+    const E = '&lt;b&gt;x&quot;&lt;/b&gt;'
+    assert.deepEqual(read('demands/3-hook'), ['elsewhere waiting', 'Front: API', `Waits: for ${E}`, `Delivered: ${E}`])
+    assert.ok(!/<b>|<a[ >]/.test(drawerHead(v, 'demands/3-hook')!))
+  })
+})

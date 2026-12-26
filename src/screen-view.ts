@@ -5,6 +5,7 @@ import {
   LOGO_ICON, REFRESH_ICON, backlogPaneHtml, chip, esc, frontsPaneHtml, headHtml, priorityPaneHtml, unreadableHtml, writableNote,
   type Opened, type PanelView,
 } from './panel-view'
+import { frontWait, isDelivered, itemWait, look, type Wait } from './waits'
 
 /** The one initiative the opened initiative.md belongs to. The page is given its text, never its path. */
 export function pickView(views: PanelView[], documentText: string): string | null {
@@ -77,7 +78,11 @@ export function screenHtml(view: PanelView, all: PanelView[], opened: Opened): s
   return `<section data-initiative="${esc(view.id)}">${pick}${headHtml(view, true)}${writableNote(view)}<div class="cols"><div class="pane fronts board">${frontsPaneHtml(view, opened, true)}${unreadableHtml(view.unreadable)}</div><div class="side"><div class="pane priority"><h3 class="sec">Priority</h3>${priorityPaneHtml(view, true)}</div><div class="pane backlog">${backlogPaneHtml(view, opened, true)}</div></div></div></section>`
 }
 
-type Head = { title: string; state: string; facts: [string, string | undefined][] }
+type Fact = [string, string | undefined]
+type Head = { title: string; state: string; wait?: Wait | null; facts: Fact[] }
+
+const waitFact = (wait: Wait | null): Fact => ['Waits', wait ? wait.who + wait.since : undefined]
+const deliveredFact = (item: { state: string; delivered?: string }): Fact => ['Delivered', isDelivered(item) ? item.delivered : undefined]
 
 /** What an answer of `ini.read` says of an item, or null when it no longer holds it. */
 function headOf(view: PanelView, ref: string): Head | null {
@@ -93,19 +98,23 @@ function headOf(view: PanelView, ref: string): Head | null {
 
   if (folder === 'fronts') {
     const f = view.fronts.find((x) => x.front.id === id)?.front
-    return f ? { ...f, facts: [['Agent', f.agent], ...f.work.map((w): [string, string] => ['Work', w])] } : null
+    if (!f) return null
+    const wait = frontWait(view.fronts, f)
+    return { ...f, wait, facts: [['Agent', f.agent], ...f.work.map((w): Fact => ['Work', w]), waitFact(wait)] }
   }
   if (folder === 'demands') {
     const d = demands.find((x) => x.demand.id === id)?.demand
     if (!d) return null
     const front = view.fronts.find((x) => x.front.id === d.front)?.front.title ?? d.front
-    return { ...d, facts: [['Front', front], ['Proof', d.proof], ['From', d.from], ['Link', d.link], ['Created', d.created]] }
+    const wait = itemWait(view.fronts, d, d.front)
+    return { ...d, wait, facts: [['Front', front], waitFact(wait), deliveredFact(d), ['Proof', d.proof], ['From', d.from], ['Link', d.link], ['Created', d.created]] }
   }
   if (folder === 'plans') {
     const p = [...demands.flatMap((d) => d.plans), ...view.noDemand].find((x) => x.id === id)
     if (!p) return null
-    const demand = demands.find((d) => d.demand.id === p.demand)?.demand.title ?? p.demand
-    return { ...p, facts: [['Demand', demand], ['Proof', p.proof]] }
+    const demand = demands.find((d) => d.demand.id === p.demand)?.demand
+    const wait = itemWait(view.fronts, p, demand?.front)
+    return { ...p, wait, facts: [['Demand', demand?.title ?? p.demand], waitFact(wait), deliveredFact(p), ['Proof', p.proof]] }
   }
   const b = view.backlog.find((x) => x.id === id)
   return b ? { title: b.label, state: b.state, facts: [['Link', b.link], ['Created', b.created]] } : null
@@ -119,5 +128,6 @@ export function drawerHead(view: PanelView, ref: string): string | null {
     .filter((f): f is [string, string] => Boolean(f[1]))
     .map(([name, value]) => `<dt>${name}</dt><dd>${esc(value)}</dd>`)
     .join('')
-  return `<h2>${esc(head.title)}</h2>${chip(head.state)}${facts ? `<dl>${facts}</dl>` : ''}`
+  const seen = look(head.state, head.wait ?? null)
+  return `<h2>${esc(head.title)}</h2>${chip(seen.word, seen.mark)}${facts ? `<dl>${facts}</dl>` : ''}`
 }
