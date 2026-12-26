@@ -387,3 +387,15 @@ test('writeValue returns JSON for strings needing it', () => {
 test('writeValue returns plain string when safe', () => {
   assert.equal(writeValue('hello'), 'hello')
 })
+
+// A line near the 256 KiB limit must not hold the worker up: it reads every file again and again
+test('a long run of spaces is read in little time, and trimmed at both ends only', () => {
+  const run = ' '.repeat(200_000)
+  const start = performance.now()
+  const inside = parse(`---\na: x${run}y\n---\n`)
+  const before = parse(`---\na: ${run}y\t \n---\n`)
+  assert.ok(performance.now() - start < 1_000)
+  assert.ok(inside.ok && before.ok)
+  assert.equal(inside.keys.get('a'), `x${run}y`)
+  assert.equal(before.keys.get('a'), 'y')
+})

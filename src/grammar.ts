@@ -11,6 +11,16 @@ export const MAX_BYTES = 262144
 
 const KEY_VALUE_RE = /^([a-z][a-z0-9-]{0,31}):(?: (.*))?$/
 
+/** Without the spaces and tabs at its ends. By index: a pattern for the end tries every space of a long run in turn. */
+function trimBlanks(s: string): string {
+  const blank = (i: number): boolean => s[i] === ' ' || s[i] === '\t'
+  let from = 0
+  let to = s.length
+  while (from < to && blank(from)) from++
+  while (to > from && blank(to - 1)) to--
+  return s.slice(from, to)
+}
+
 export function parse(text: string): Parsed {
   // Size check in bytes, without Buffer: the screen, a page, reads its document with this too
   if (new TextEncoder().encode(text).length > MAX_BYTES) {
@@ -79,7 +89,7 @@ export function parse(text: string): Parsed {
     }
 
     // Trim the value (spaces and tabs at both ends)
-    const trimmed = rawValue.replace(/^[ \t]+|[ \t]+$/g, '')
+    const trimmed = trimBlanks(rawValue)
 
     // Store raw value
     raw.set(key, trimmed)
