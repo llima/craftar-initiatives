@@ -82,12 +82,15 @@ state: draft
 | File | States | Other keys it may have |
 |---|---|---|
 | `initiative.md` | `open`, `paused`, `closing` | `run`, `updated` |
-| `fronts/<id>.md` | `queued`, `running`, `waiting`, `done`, `parked` | `agent`, `work` |
-| `demands/<id>.md` | `queued`, `running`, `done`, `dropped` | `from`, `link`, `created` |
-| `plans/<id>.md` | `draft`, `running`, `done`, `dropped` | none |
+| `fronts/<id>.md` | `queued`, `running`, `waiting`, `done`, `parked` | `agent`, `work`, `waits-on`, `waits-since` |
+| `demands/<id>.md` | `queued`, `running`, `done`, `dropped` | `from`, `link`, `created`, `waits-on`, `waits-since`, `delivered` |
+| `plans/<id>.md` | `draft`, `running`, `done`, `dropped` | `waits-on`, `waits-since`, `delivered` |
 
 - `proof` is needed in a demand or a plan that is `done` or `dropped`: a link, a commit, or why it was dropped.
 - `work` is what marks a front `This worktree`: a list of `"<repository> <branch>"`, the repository's folder relative to the one that holds `docs/`, or `.` for that one itself.
+- `waits-on` is on whom a front that is `waiting` waits, or a demand or a plan that is not finished: `user` (you), `fronts/<id>`, or a third party's name such as `CI`.
+- `waits-since` is when that wait began, as `2026-12-21T17:20:00Z`; it needs `waits-on`.
+- `delivered` is the pull request, or where the work stands, once it is ready and only waits to be merged. Remove it when the item is `done` and has its `proof`.
 - `date` is the date in the folder's name.
 - Write a value in double quotes when it holds `: ` or ` #`, or starts with a sign such as `[`, `{` or `"`.
 - `backlog/` and `priority.md` are optional, and you need not write them: New item and the move buttons do.
@@ -104,7 +107,9 @@ Three tabs: Fronts, Priority and Backlog.
 
 **Open screen**, under the initiative's title, opens the wide screen.
 
-A progress counts done and total demands; dropped demands are left out of both.
+A progress counts done and total demands; dropped demands are left out of both. What is delivered and not done yet is counted apart: `1 of 4 done, 2 delivered`.
+
+A wait says for whom and since when, as far as its file does. It is orange when it waits for you, or when a waiting front does not say for whom, and grey when it waits for another front or a third party. A running demand or plan of a front that waits is shown as waiting with it.
 
 What is open and what is typed stay in the page's memory only: a reload clears them.
 

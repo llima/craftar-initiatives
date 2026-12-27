@@ -49,10 +49,10 @@ test('the three panes are drawn at once, in order, with the unreadable files aft
 
 test('progress leaves the dropped demands out of the total', () => {
   const of = (...states: string[]) => progress(states.map((state) => ({ state })))
-  assert.deepEqual(of('running', 'queued', 'done', 'done'), { done: 2, total: 4, dropped: 0, text: '2 of 4 done' })
-  assert.deepEqual(of('running', 'done', 'dropped'), { done: 1, total: 2, dropped: 1, text: '1 of 2 done, 1 dropped' })
-  assert.deepEqual(of('dropped'), { done: 0, total: 0, dropped: 1, text: '1 dropped' })
-  assert.deepEqual(of(), { done: 0, total: 0, dropped: 0, text: 'No demands' })
+  assert.deepEqual(of('running', 'queued', 'done', 'done'), { done: 2, total: 4, dropped: 0, delivered: 0, text: '2 of 4 done' })
+  assert.deepEqual(of('running', 'done', 'dropped'), { done: 1, total: 2, dropped: 1, delivered: 0, text: '1 of 2 done, 1 dropped' })
+  assert.deepEqual(of('dropped'), { done: 0, total: 0, dropped: 1, delivered: 0, text: '1 dropped' })
+  assert.deepEqual(of(), { done: 0, total: 0, dropped: 0, delivered: 0, text: 'No demands' })
 })
 
 test('a front card has its bar, and none when nothing counts', () => {

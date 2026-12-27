@@ -1,13 +1,12 @@
 // Read initiative folders with the last good read cache (Spec 66, sections 4, 5.2, 5.3, 11).
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, basename, dirname, sep } from 'node:path'
-import { parse, isInteger, isTimestamp, isDate, MAX_BYTES, type Value } from './grammar'
+import { parse, isInteger, isTimestamp, isDate, momentOf, ENTITY_ID_RE, MAX_BYTES, type Value } from './grammar'
 
 // Patterns
 /** An initiative folder's name, unanchored, for a pattern of a whole path. */
 export const INITIATIVE_FOLDER = '\\d{4}-\\d{2}-\\d{2}-[a-z0-9][a-z0-9-]{0,63}'
 const INITIATIVE_FOLDER_RE = new RegExp(`^${INITIATIVE_FOLDER}$`)
-export const ENTITY_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 const PRIORITY_REF_RE = /^- (demands|backlog)\/([a-z0-9][a-z0-9-]{0,63})$/
 
 // Cache: keyed by absolute file path, value is the entity
@@ -29,7 +28,10 @@ export type Initiative = {
   readOnly: false | 'newer schema'
 }
 
-export type Front = {
+/** On whom an item waits (`user`, `fronts/<id>` or a third party's name) and since when (Spec 66, section 5.5). */
+export type WaitKeys = { waitsOn?: string; waitsSince?: string }
+
+export type Front = WaitKeys & {
   id: string
   title: string
   state: 'queued' | 'running' | 'waiting' | 'done' | 'parked'
@@ -39,12 +41,13 @@ export type Front = {
   stale: boolean
 }
 
-export type Demand = {
+export type Demand = WaitKeys & {
   id: string
   title: string
   front: string
   state: 'queued' | 'running' | 'done' | 'dropped'
   proof?: string
+  delivered?: string
   from?: string
   link?: string
   created?: string
@@ -52,12 +55,13 @@ export type Demand = {
   stale: boolean
 }
 
-export type Plan = {
+export type Plan = WaitKeys & {
   id: string
   title: string
   demand: string
   state: 'draft' | 'running' | 'done' | 'dropped'
   proof?: string
+  delivered?: string
   body: string
   stale: boolean
 }
@@ -165,6 +169,19 @@ function getArray(keys: Map<string, Value>, key: string): string[] | undefined {
 // Helper: check link starts with http:// or https://
 function isHttpLink(v: string | undefined): v is string {
   return typeof v === 'string' && (v.startsWith('http://') || v.startsWith('https://'))
+}
+
+// Helper: a string that says something, trimmed
+function getText(keys: Map<string, Value>, key: string): string | undefined {
+  return getString(keys, key)?.trim() || undefined
+}
+
+// Helper: the keys of a wait. A value of another shape is left out: it never makes a file unreadable
+function waitKeys(keys: Map<string, Value>): WaitKeys {
+  const waitsOn = getText(keys, 'waits-on')
+  if (waitsOn === undefined) return {}
+  const waitsSince = getString(keys, 'waits-since')
+  return momentOf(waitsSince) ? { waitsOn, waitsSince } : { waitsOn }
 }
 
 // Read a file and parse it, returning the entity or an error
@@ -300,6 +317,7 @@ function readFrontFile(filePath: string, id: string): ReadResult<Front> {
   const workArray = getArray(keys, 'work')
 
   const entity: Front = {
+    ...waitKeys(keys),
     id,
     title,
     state: state as Front['state'],
@@ -371,6 +389,7 @@ function readDemandFile(filePath: string, id: string): ReadResult<Demand> {
   const created = getString(keys, 'created')
 
   const entity: Demand = {
+    ...waitKeys(keys),
     id,
     title,
     front,
@@ -379,6 +398,8 @@ function readDemandFile(filePath: string, id: string): ReadResult<Demand> {
     stale: false,
   }
   if (proof !== undefined) entity.proof = proof
+  const delivered = getText(keys, 'delivered')
+  if (delivered !== undefined) entity.delivered = delivered
   if (from !== undefined) entity.from = from
   if (isHttpLink(link)) entity.link = link
   if (isTimestamp(created)) entity.created = created
@@ -440,6 +461,7 @@ function readPlanFile(filePath: string, id: string): ReadResult<Plan> {
   }
 
   const entity: Plan = {
+    ...waitKeys(keys),
     id,
     title,
     demand,
@@ -448,6 +470,8 @@ function readPlanFile(filePath: string, id: string): ReadResult<Plan> {
     stale: false,
   }
   if (proof !== undefined) entity.proof = proof
+  const delivered = getText(keys, 'delivered')
+  if (delivered !== undefined) entity.delivered = delivered
 
   return { ok: true, entity }
 }
